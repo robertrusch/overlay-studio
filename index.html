@@ -162,6 +162,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .seg button:hover { color: var(--text); }
 .seg button[aria-pressed="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(16, 24, 16, .14), 0 0 0 1px rgba(16, 24, 16, .05); }
 .seg.small button { height: 24px; font-size: 11.5px; padding: 0 8px; flex: 0 0 auto; }
+.seg.cols-2 { display: grid; grid-template-columns: 1fr 1fr; }
 .switch { width: 32px; height: 18px; border-radius: 999px; background: var(--line-strong); border: 0; position: relative; cursor: pointer; flex: none; transition: background .15s; padding: 0; }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .22); transition: transform .15s; }
 .switch[aria-checked="true"] { background: var(--accent); }
@@ -569,8 +570,9 @@ function titlePlan(s, M) {
   const eyebrowOn = s.eyebrowOn && String(s.eyebrow || "").trim();
   const t0 = eyebrowOn ? M.lead : 0;
   let wi = 0, last = t0;
+  const perWord = s.entrance === "words" || s.entrance === "wordsFade";
   const starts = lines.map((line, li) => line.map(() => {
-    const st = s.entrance === "words" ? t0 + wi++ * M.stagger : t0 + li * M.stagger * (s.entrance === "lines" ? 3 : 2);
+    const st = perWord ? t0 + wi++ * M.stagger : t0 + li * M.stagger * (s.entrance === "lines" ? 3 : 2);
     last = Math.max(last, st);
     return st;
   }));
@@ -599,12 +601,17 @@ function TitleTemplate({ s, f, w, h, t }) {
       return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<${Rise} p=${prog(f, P.starts[li][j], M.enter)} o=${o1}>${segs.map((g, k) =>
         html`<span key=${k} style=${g.a ? accentStyle : null}>${g.t}</span>`)}</${Rise}></${Fragment}>`)}</div>`;
     }
+    const fadeUp = (p) => ({ opacity: p * (1 - o1), transform: `translateY(${(1 - p) * 0.35 - o1 * 0.2}em)` });
+    if (s.entrance === "wordsFade") {
+      return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<span style=${{ display: "inline-block", ...fadeUp(prog(f, P.starts[li][j], M.enter)) }}>${segs.map((g, k) =>
+        html`<span key=${k} style=${g.a ? accentStyle : null}>${g.t}</span>`)}</span></${Fragment}>`)}</div>`;
+    }
     const p = prog(f, P.starts[li][0], M.enter);
     if (s.entrance === "lines") {
       return html`<div key=${li} style=${{ overflow: "hidden", padding: "0.08em 0.14em 0.17em", margin: "-0.08em -0.14em -0.17em" }}>
         <div style=${{ transform: `translateY(${(1 - p - o1) * 112}%)` }}>${words(line)}</div></div>`;
     }
-    return html`<div key=${li} style=${{ opacity: p * (1 - o1), transform: `translateY(${(1 - p) * 0.35 - o1 * 0.2}em)` }}>${words(line)}</div>`;
+    return html`<div key=${li} style=${fadeUp(p)}>${words(line)}</div>`;
   });
 
   const ebSize = Math.max(fs * 0.19, 20 * u);
@@ -2233,7 +2240,7 @@ const TEMPLATES = {
       { section: "Style", key: "accentItalic", label: "Highlighted words in italic", type: "switch" },
       { section: "Style", key: "subColor", label: "Subtitle colour", type: "swatch", showIf: (s) => s.subtitleOn },
       { section: "Style", key: "eyebrowColor", label: "Eyebrow colour", type: "swatch", showIf: (s) => s.eyebrowOn },
-      { section: "Animation", key: "entrance", label: "Entrance", type: "segmented", options: [["words", "Words rise"], ["lines", "Lines rise"], ["fade", "Fade up"]] },
+      { section: "Animation", key: "entrance", label: "Entrance", type: "segmented", options: [["words", "Words rise"], ["wordsFade", "Words fade"], ["lines", "Lines rise"], ["fade", "Fade up"]], cols: 2 },
     ],
     inFrames: (s, M) => titlePlan(s, M).inF,
     Component: TitleTemplate,
@@ -3197,7 +3204,7 @@ function Control({ c, s, set, ctx }) {
         <button id=${id} type="button" role="switch" aria-checked=${v ? "true" : "false"} className="switch" onClick=${() => set(c.key, !v)}></button></div>`;
     case "segmented":
       return html`<div className=${cls}><div className="label">${c.label}</div>
-        <div className="seg" role="group" aria-label=${c.label}>${c.options.map(([val, lab]) =>
+        <div className=${"seg" + (c.cols ? " cols-" + c.cols : "")} role="group" aria-label=${c.label}>${c.options.map(([val, lab]) =>
           html`<button key=${val} type="button" aria-pressed=${v === val ? "true" : "false"} onClick=${() => set(c.key, val)}>${lab}</button>`)}</div>${hint}</div>`;
     case "select":
       return html`<div className=${c.wide ? cls : "field inline"}><label className="label" htmlFor=${id}>${c.label}</label>
