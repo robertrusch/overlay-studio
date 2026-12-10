@@ -843,7 +843,7 @@ function gaugePlan(s, M) {
   const lineDur = Math.round(M.enter * 1.5);
   const shrinkStart = lineDur + M.lead;
   const shrinkDur = Math.round(M.enter * 1.2);
-  const textStart = shrinkStart + Math.round(shrinkDur * 0.45);
+  const textStart = shrinkStart + Math.round(shrinkDur * 0.75); /* once the shrinking line has cleared the text */
   const countStart = shrinkStart + shrinkDur;
   const countF = Math.max(1, Math.round((Number(s.countDuration) || 2) * FPS));
   const decimals = clamp(Number(s.decimals) || 0, 0, 3);
