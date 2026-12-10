@@ -785,19 +785,24 @@ function planLines(text, entrance, t0, M) {
   const state = { acc: false };
   const lines = String(text || "").split("\n").map((l) => parseLine(l, state)).filter((l) => l.length);
   let wi = 0, last = t0;
+  const perWord = entrance === "words" || entrance === "wordsFade";
   const starts = lines.map((line, li) => line.map(() => {
-    const st = entrance === "words" ? t0 + wi++ * M.stagger : t0 + li * M.stagger * (entrance === "lines" ? 3 : 2);
+    const st = perWord ? t0 + wi++ * M.stagger : t0 + li * M.stagger * (entrance === "lines" ? 3 : 2);
     last = Math.max(last, st);
     return st;
   }));
   return { lines, starts, last };
 }
 
-/* Highlighted text with the Title's three entrances: words rise, lines rise, fade up. */
+/* Highlighted text with the Title's entrances: words rise, words fade, lines rise, fade up. */
 function HighlightText({ L, entrance, f, M, o, accentStyle }) {
   const segsOf = (segs) => segs.map((g, k) => html`<span key=${k} style=${g.a ? accentStyle : null}>${g.t}</span>`);
   const words = (line) => line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}${segsOf(segs)}</${Fragment}>`);
+  const fadeUp = (p) => ({ opacity: p * (1 - o), transform: `translateY(${(1 - p) * 0.35 - o * 0.2}em)` });
   return L.lines.map((line, li) => {
+    if (entrance === "wordsFade") {
+      return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<span style=${{ display: "inline-block", ...fadeUp(prog(f, L.starts[li][j], M.enter)) }}>${segsOf(segs)}</span></${Fragment}>`)}</div>`;
+    }
     if (entrance === "words") {
       return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<${Rise} p=${prog(f, L.starts[li][j], M.enter)} o=${o}>${segsOf(segs)}</${Rise}></${Fragment}>`)}</div>`;
     }
@@ -818,6 +823,119 @@ function Eyebrow({ s, f, M, o, size, accent, marginBottom }) {
 }
 
 const originFor = (hx) => (hx === "c" ? "center" : hx === "r" ? "right" : "left");
+
+/* --------------------------------------------------------- template: stat gauge */
+
+/* A line grows out from the centre across the frame and shrinks to a dash; the stat and sentence appear on
+   either side. As the number counts up, dashes spread out from the centre (running off the frame, fading
+   towards its edges), the stat grows, and the dashes light up from the bottom in proportion to the number.
+   The exit: the text drops away, the dashes close back in, and the last dash shrinks to nothing. In 9:16 it's turned a quarter: stat above, sentence below, ticks spreading sideways. */
+const GAUGE_EASE = Easing.bezier(0.65, 0, 0.35, 1);
+const lerp = (a, b, k) => a + (b - a) * k;
+const mixHex = (a, b, k) => {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (sh) => Math.round(lerp((pa >> sh) & 255, (pb >> sh) & 255, k));
+  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
+};
+const WEIGHTS_LIGHT = [["300", "Light"], ["400", "Regular / Book"], ["500", "Medium"], ["700", "Bold"]];
+
+function gaugePlan(s, M) {
+  const lineDur = Math.round(M.enter * 1.5);
+  const shrinkStart = lineDur + M.lead;
+  const shrinkDur = Math.round(M.enter * 1.2);
+  const textStart = shrinkStart + Math.round(shrinkDur * 0.45);
+  const countStart = shrinkStart + shrinkDur;
+  const countF = Math.max(1, Math.round((Number(s.countDuration) || 2) * FPS));
+  const decimals = clamp(Number(s.decimals) || 0, 0, 3);
+  const value = Number.isFinite(Number(s.value)) ? Number(s.value) : 0;
+  const pct = String(s.suffix || "").trim() === "%";
+  const max = pct ? 100 : Math.max(1e-9, Math.abs(Number(s.gaugeMax)) || 100);
+  const L = planLines(s.sentence, s.entrance, textStart + M.lead, M);
+  const inF = Math.max(countStart + countF, textStart + M.enter, L.lines.length ? L.last + M.enter : 0, 1);
+  return { lineDur, shrinkStart, shrinkDur, textStart, countStart, countF, decimals, value, max, L, inF };
+}
+
+function GaugeTemplate({ s, f, w, h, t }) {
+  const M = t.M, P = gaugePlan(s, M);
+  const u = Math.min(w, h) / 1080;
+  const portrait = h > w;
+  const axisLen = portrait ? w : h; /* the direction the dashes spread */
+  const cx = portrait ? w / 2 : (w * s.column) / 100;
+  const cy = portrait ? (h * s.column) / 100 : h / 2;
+  const fullLen = portrait ? h * (1 - (2 * s.margin) / 100) : w * (1 - (2 * s.margin) / 100);
+  const sp = Math.max(6, s.dashSpacing * u), dl = Math.max(2, s.dashLength * u), th = Math.max(1, s.dashThickness * u);
+  const R = Math.ceil(axisLen / 2 / sp) + 1;
+
+  /* exit: text drops away, the dashes close back in, then the last dash shrinks to nothing */
+  const out = s.animateOut && t.outF > 0;
+  const oText = out ? prog(f, t.exitStart, t.outF * 0.5, GAUGE_EASE) : 0;
+  const oClose = out ? prog(f, t.exitStart, t.outF * 0.6, GAUGE_EASE) : 0;
+  const oGone = out ? prog(f, t.exitStart + t.outF * 0.55, t.outF * 0.45, GAUGE_EASE) : 0;
+
+  let lineLen = lerp(fullLen * prog(f, 0, P.lineDur, EASE_OUT), dl, prog(f, P.shrinkStart, P.shrinkDur, GAUGE_EASE));
+  lineLen = lerp(lineLen, 0, oGone);
+
+  const k = prog(f, P.countStart, P.countF, EASE_COUNT);
+  const cur = P.value * k;
+  const spread = k * R * (1 - oClose);
+  const dashHex = hex(s.dashColor), gaugeHex = hex(s.gaugeColor);
+  const along = (d) => (portrait ? cx + d : cy - d); /* position along the axis, in px */
+  /* A dash lights when the count passes its place on the gauge (0 at the bottom / left edge, 1 at the top /
+     right), with a short colour fade, so the settled gauge is crisp: every dash either lit or not. */
+  const litFor = (slotD) => {
+    if (!s.gaugeOn || !(P.value > 0)) return 0;
+    const a = along(slotD), q = portrait ? a / w : (h - a) / h;
+    const need = (q * P.max) / P.value;
+    if (need >= 1) return 0;
+    let lo = 0, hi = 1;
+    if (need > 0) for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (EASE_COUNT(mid) < need) lo = mid; else hi = mid; }
+    return prog(f, P.countStart + hi * P.countF, 5) * (1 - oClose);
+  };
+
+  /* one dash at offset d from the centre along the spread direction; slotD is where it settles */
+  const dash = (key, d, len, alpha, slotD) => {
+    const a = along(d);
+    const lit = litFor(slotD);
+    const edge = s.edgeFade ? clamp(Math.min(a, axisLen - a) / (axisLen * 0.24), 0, 1) : 1;
+    const fade = edge * edge * (3 - 2 * edge);
+    const op = alpha * fade;
+    if (op <= 0.003 || len <= 0.5) return null;
+    const box = portrait
+      ? { left: a - th / 2, top: cy - len / 2, width: th, height: len }
+      : { left: cx - len / 2, top: a - th / 2, width: len, height: th };
+    return html`<div key=${key} style=${{ position: "absolute", ...box, background: lit > 0 ? mixHex(dashHex, gaugeHex, lit) : dashHex, opacity: op }}></div>`;
+  };
+  const dashes = [dash("c", 0, lineLen, 1, 0)];
+  for (let r = 1; r <= R; r++) {
+    const pr = clamp(spread - (r - 1), 0, 1);
+    if (pr <= 0) break;
+    const d = (r - 1 + pr) * sp, len = dl * (0.45 + 0.55 * pr);
+    dashes.push(dash("a" + r, d, len, pr, r * sp), dash("b" + r, -d, len, pr, -r * sp));
+  }
+
+  const pText = prog(f, P.textStart, M.enter);
+  const grow = lerp(1, Number(s.grow) || 1, k);
+  const gap = s.gap * u;
+  const numStyle = { fontFamily: s.numFont === "sans" ? FONT.sans : FONT.serif, fontWeight: Number(s.numWeight), fontSize: s.size * u, lineHeight: 1, letterSpacing: "-0.02em", color: hex(s.numColor), whiteSpace: "nowrap" };
+  const affix = { color: hex(s.affixColor) };
+  const statOp = pText * (1 - oText);
+  const dy = (1 - pText) * 0.25 + oText * 0.2;
+  const stat = html`<div style=${portrait
+      ? { ...numStyle, position: "absolute", left: cx, bottom: h - (cy - dl / 2 - gap), opacity: statOp, transformOrigin: "50% 100%", transform: `translateX(-50%) translateY(${dy}em) scale(${grow})` }
+      : { ...numStyle, position: "absolute", right: w - (cx - dl / 2 - gap), top: cy, opacity: statOp, transformOrigin: "100% 50%", transform: `translateY(-50%) translateY(${dy}em) scale(${grow})` }}>
+    ${s.prefix && html`<span style=${affix}>${s.prefix}</span>`}<span>${fmtNum(cur, P.decimals, s.separator)}</span>${s.suffix && html`<span style=${affix}>${s.suffix}</span>`}
+  </div>`;
+
+  const textSize = s.textSize * u;
+  const textBox = { fontFamily: FONT.sans, fontWeight: 400, fontSize: textSize, lineHeight: 1.3, color: hex(s.textColor), maxWidth: `${s.textWidth}em`, position: "absolute" };
+  const sentence = P.L.lines.length ? html`<div style=${portrait
+      ? { ...textBox, left: "50%", top: cy + dl / 2 + gap, width: `min(${s.textWidth}em, ${w * (1 - (2 * s.margin) / 100)}px)`, transform: "translateX(-50%)", textAlign: "center" }
+      : { ...textBox, left: cx + dl / 2 + gap, top: cy, transform: "translateY(-50%)", textAlign: "left" }}>
+    <${HighlightText} L=${P.L} entrance=${s.entrance} f=${f} M=${M} o=${oText} accentStyle=${accentStyleFor(s)} />
+  </div>` : null;
+
+  return html`<${AbsoluteFill}>${dashes}${stat}${sentence}</${AbsoluteFill}>`;
+}
 
 /* -------------------------------------------------------------- template: quote */
 
@@ -2312,6 +2430,54 @@ const TEMPLATES = {
     inFrames: (s, M) => numberPlan(s, M).inF,
     Component: NumberTemplate,
   },
+  gauge: {
+    id: "gauge", name: "Stat gauge", desc: "Stat with a gauge of dashes that fill",
+    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="4" y="19.5" font-family="Georgia, serif" font-size="10" fill="#fff">76%</text><g stroke-width="1.2"><path d="M22 4h4M22 8h4" stroke="#fff" opacity=".6"/><path d="M22 12h4" stroke="#fff"/><path d="M22 16h4M22 20h4M22 24h4" stroke="#ec006c"/><path d="M22 28h4" stroke="#ec006c" opacity=".6"/></g><rect x="30" y="12" width="13" height="2" rx="1" fill="#e8f0e0"/><rect x="30" y="16" width="11" height="2" rx="1" fill="#e8f0e0"/><rect x="30" y="20" width="8" height="2" rx="1" fill="#ec006c"/></svg>',
+    mainText: (s) => `${s.prefix || ""}${s.value}${s.suffix || ""}`,
+    defaults: {
+      value: 76, decimals: "0", prefix: "", suffix: "%", separator: true, gaugeMax: 100,
+      sentence: "of our orders leave the warehouse *the same day*.",
+      size: 150, grow: 1.5, textSize: 46, textWidth: 12, gap: 110, column: 50, margin: 8,
+      dashSpacing: 110, dashLength: 80, dashThickness: 3,
+      numFont: "serif", numWeight: "400", numColor: "white", affixColor: "white", textColor: "white", accentColor: "magenta", accentItalic: true,
+      gaugeOn: true, gaugeColor: "magenta", dashColor: "white", edgeFade: true,
+      entrance: "fade", countDuration: 2.2, hold: 2.5, outSec: 1,
+    },
+    controls: [
+      { section: "Content", key: "value", label: "Number", type: "number" },
+      { section: "Content", key: "decimals", label: "Decimals", type: "segmented", options: [["0", "0"], ["1", "1"], ["2", "2"]] },
+      { section: "Content", key: "prefix", label: "Prefix", type: "text", half: true, max: 6, placeholder: "€" },
+      { section: "Content", key: "suffix", label: "Suffix", type: "text", half: true, max: 6, placeholder: "%" },
+      { section: "Content", key: "separator", label: "Thousands separator", type: "switch" },
+      { section: "Content", key: "gaugeMax", label: "Gauge full at", type: "number", showIf: (s) => String(s.suffix || "").trim() !== "%", hint: "The number that fills the gauge. Percentages always fill at 100." },
+      { section: "Content", key: "sentence", label: "Sentence", type: "textarea", rows: 3, hint: "Wrap words in *asterisks* to highlight them in the accent colour. Enter starts a new line." },
+      { section: "Layout", key: "size", label: "Stat size", type: "slider", min: 60, max: 320, step: 2, unit: "px" },
+      { section: "Layout", key: "grow", label: "Stat grows to", type: "slider", min: 1, max: 2.5, step: 0.05, unit: "×" },
+      { section: "Layout", key: "textSize", label: "Sentence size", type: "slider", min: 20, max: 90, step: 1, unit: "px" },
+      { section: "Layout", key: "textWidth", label: "Sentence width", type: "slider", min: 6, max: 24, step: 0.5, unit: "em" },
+      { section: "Layout", key: "gap", label: "Gap to the dashes", type: "slider", min: 20, max: 320, step: 2, unit: "px" },
+      { section: "Layout", key: "column", label: "Dash column position", type: "slider", min: 25, max: 75, step: 1, unit: "%", hint: "Across the frame in 16:9, down it in 9:16." },
+      { section: "Layout", key: "dashSpacing", label: "Dash spacing", type: "slider", min: 40, max: 220, step: 2, unit: "px" },
+      { section: "Layout", key: "dashLength", label: "Dash length", type: "slider", min: 20, max: 260, step: 2, unit: "px" },
+      { section: "Layout", key: "dashThickness", label: "Line thickness", type: "slider", min: 1, max: 10, step: 0.5, unit: "px" },
+      { section: "Layout", key: "margin", label: "Opening line margin", type: "slider", min: 0, max: 20, step: 0.5, unit: "%" },
+      { section: "Style", key: "numFont", label: "Stat typeface", type: "segmented", options: [["serif", "Mackinac"], ["sans", "Helvetica"]] },
+      { section: "Style", key: "numWeight", label: "Stat weight", type: "select", options: WEIGHTS_LIGHT },
+      { section: "Style", key: "numColor", label: "Stat colour", type: "swatch" },
+      { section: "Style", key: "affixColor", label: "Prefix and suffix colour", type: "swatch" },
+      { section: "Style", key: "textColor", label: "Sentence colour", type: "swatch" },
+      { section: "Style", key: "accentColor", label: "Highlight colour", type: "swatch", hint: "Used for *highlighted* words in the sentence." },
+      { section: "Style", key: "accentItalic", label: "Highlighted words in italic", type: "switch" },
+      { section: "Style", key: "dashColor", label: "Dash colour", type: "swatch" },
+      { section: "Style", key: "gaugeOn", label: "Gauge", type: "switch", hint: "Dashes light up from the bottom (from the left in 9:16) in proportion to the number." },
+      { section: "Style", key: "gaugeColor", label: "Gauge colour", type: "swatch", showIf: (s) => s.gaugeOn },
+      { section: "Style", key: "edgeFade", label: "Fade the dashes towards the edges", type: "switch" },
+      { section: "Animation", key: "entrance", label: "Sentence entrance", type: "segmented", options: [["words", "Words rise"], ["wordsFade", "Words fade"], ["lines", "Lines rise"], ["fade", "Fade up"]], cols: 2 },
+    ],
+    inParam: { key: "countDuration", min: 0.5, max: 5 },
+    inFrames: (s, M) => gaugePlan(s, M).inF,
+    Component: GaugeTemplate,
+  },
 
   quote: {
     id: "quote", name: "Quote", desc: "Pull quote with name and role",
@@ -2819,7 +2985,7 @@ const TEMPLATES = {
 const TEMPLATE_GROUPS = [
   ["Text", ["title", "quote", "caption", "chapter", "endcard"]],
   ["Badges", ["badge", "tag"]],
-  ["Numbers", ["number", "stats", "compare", "bars", "lines"]],
+  ["Numbers", ["number", "gauge", "stats", "compare", "bars", "lines"]],
   ["Lists", ["points", "steps"]],
   ["Places", ["citywheel", "flight", "pins"]],
 ];
