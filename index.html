@@ -3217,43 +3217,154 @@ const positionFields = [
 function changeWords(s){
   return s.words.split("\n").map(v=>v.trim()).filter(Boolean).slice(0,8);
 }
+/* Changing word: how the fixed phrase arrives and how each word replaces the last. */
+const PHRASE_IN=[["fade","Fade"],["words","Words rise"],["wordsFade","Words fade"],["typed","Typed"]];
+const CHANGE_IN=[["rollUp","Roll up"],["rollDown","Roll down"],["letters","Letters rise"],["fade","Fade"],["blur","Blur"],["typed","Typed"]];
+const GLIDE=Easing.bezier(.65,0,.35,1);
+const chars=text=>Array.from(text);
 function changePlan(s,M) {
-  const words=changeWords(s);
-  const gap=Math.max(8,Math.min(Math.round(s.interval*FPS*M.k),Math.floor((MAX_FRAMES-55-22*M.k)/Math.max(1,words.length-1))));
-  const duration=Math.min(Math.round(14*M.k),Math.floor(gap*.8));
-  const first=Math.round(7*M.k);
-  return {words,gap,duration,first,inF:Math.max(M.enter,first+duration+Math.max(0,words.length-1)*gap)};
+  const words=changeWords(s), n=words.length, k=M.k;
+  const style=s.wordIn||"rollUp", phraseIn=s.phraseIn||"fade";
+  const phrase=String(s.prefix||"").trim(), pWords=phrase?phrase.split(/\s+/):[];
+  const typeStep=1.6*k, pStep=clamp(Number(s.phraseStagger)||0,0,1)*FPS*k;
+  let first=Math.round(7*k), phraseEnd=M.enter, phraseTyped=0;
+  if(pWords.length&&(phraseIn==="words"||phraseIn==="wordsFade")){
+    // The first changing word arrives as the next word of the phrase.
+    first=Math.round(pWords.length*pStep);
+    phraseEnd=(pWords.length-1)*pStep+M.enter;
+  } else if(phrase&&phraseIn==="typed"){
+    phraseTyped=chars(phrase).length*typeStep;
+    first=Math.round(phraseTyped+(style==="typed"?typeStep:6*k));
+    phraseEnd=phraseTyped;
+  }
+  const extra=Math.max(0,first-Math.round(7*k));
+  const gap=Math.max(8,Math.min(Math.round(s.interval*FPS*k),Math.floor((MAX_FRAMES-55-22*k-extra)/Math.max(1,n-1))));
+  const duration=Math.min(Math.round(14*k),Math.floor(gap*.8));
+  const room=gap*.9, dl=Math.max(4,duration*.8);
+  // Per word: when its change starts and how long it runs (the line glides over the same span).
+  const at=words.map((word,i)=>{
+    const len=chars(word).length, start=first+i*gap;
+    const A={start,len,span:duration,ls:0,del:0,typ:0,pause:0};
+    if(style==="letters"){
+      A.ls=len>1?clamp((room-dl)/(len-1),.25,1.1*k):0;
+      A.span=dl+(len-1)*A.ls;
+    } else if(style==="typed"){
+      const prev=i?chars(words[i-1]).length:0;
+      A.del=.7*k; A.typ=typeStep; A.pause=i?3*k:0;
+      const total=prev*A.del+A.pause+len*A.typ, q=Math.min(1,room/Math.max(1,total));
+      A.del*=q; A.typ*=q; A.pause*=q; A.span=total*q;
+    }
+    return A;
+  });
+  // Outgoing letters leave at half the stagger, so a longer old word clears quickly.
+  if(style==="letters")at.forEach((A,i)=>{if(i)A.span=Math.max(A.span,dl+(at[i-1].len-1)*at[i-1].ls/2)});
+  const last=n?at[n-1].start+at[n-1].span:first+duration;
+  return {words,gap,duration,first,at,dl,style,phraseIn,phrase,pStep,typeStep,phraseTyped,inF:Math.max(M.enter,phraseEnd,last)};
 }
+/* A typing cursor that takes no room, so the text never shifts when it shows or hides. */
+function Caret({color,on}){
+  return html`<span style=${{display:"inline-block",width:0,height:0,position:"relative"}}><i style=${{position:"absolute",left:".045em",bottom:"-.1em",
+    width:".055em",height:".92em",background:color,opacity:on?1:0}}></i></span>`;
+}
+const blinkOn=(f,since)=>f<since||(f-since)%24<12;
 function ChangingWord({s,f,w,h,t}){
-  const {words,gap,duration,first}=changePlan(s,t.M);
-  const hx=s.position[1], inline=s.placement==="inline"&&w>h;
-  const face=FONT.serif, maxW=w*(1-2*s.margin/100);
-  // Measure the widest replacement once so the phrase never shifts or wraps mid-clip.
-  const fs=useMemo(()=>{
+  const P=changePlan(s,t.M), {words,at,duration,first,style}=P;
+  const hx=s.position[1], inline=s.placement==="inline"&&w>h, follow=inline&&s.lineWidth==="follow";
+  const sans=s.face==="sans", face=sans?FONT.sans:FONT.serif;
+  const weight=sans?Math.min(700,Number(s.weight)):Number(s.weight), track=sans?-.025:-.035;
+  const maxW=w*(1-2*s.margin/100), accent=hex(s.accentColor);
+  // Measure the widest replacement once so the phrase never wraps mid-clip, and every word for the glide.
+  const fit=useMemo(()=>{
     const ctx=document.createElement("canvas").getContext("2d");
-    ctx.font=s.weight+" 100px "+face;
+    ctx.font=weight+" 100px "+face;
     const prefix=ctx.measureText(s.prefix).width;
-    if(s.italic)ctx.font="italic "+s.weight+" 100px "+face;
+    if(s.italic)ctx.font="italic "+weight+" 100px "+face;
     const wide=Math.max(0,...words.map(word=>ctx.measureText(word).width));
     const width=inline?prefix+wide+24:Math.max(prefix,wide);
-    return Math.min(s.size*(w<h ? .76 : 1),100*maxW/Math.max(1,width));
-  },[s.prefix,s.words,s.italic,s.weight,s.size,maxW,inline,w,h]);
-  const base={...motionLayer(s,f,t),fontFamily:face,fontWeight:Number(s.weight),fontSize:fs,
-    letterSpacing:"-.035em",lineHeight:1.18,display:"flex",flexDirection:inline?"row":"column",
+    const fs=Math.min(s.size*(w<h ? .76 : 1),100*maxW/Math.max(1,width));
+    ctx.letterSpacing=track*100+"px";
+    const widths=words.map(word=>style==="letters"?chars(word).reduce((sum,c)=>sum+ctx.measureText(c).width,0):ctx.measureText(word).width);
+    return {fs,widths:widths.map(v=>v*fs/100)};
+  },[s.prefix,s.words,s.italic,weight,face,track,style,s.size,maxW,inline,w,h]);
+  const fs=fit.fs;
+  const base={...motionLayer(s,f,t),fontFamily:face,fontWeight:weight,fontSize:fs,
+    letterSpacing:track+"em",lineHeight:1.18,display:"flex",flexDirection:inline?"row":"column",
     alignItems:inline?"baseline":ITEMS[hx],maxWidth:maxW,columnGap:".21em"};
-  const fixed={whiteSpace:"pre-line",overflowWrap:"anywhere",opacity:prog(f,0,t.M.enter)};
+
+  /* The fixed phrase */
+  const enter=t.M.enter, typing=style==="typed";
+  let phrase=null;
+  if(s.prefix&&(P.phraseIn==="words"||P.phraseIn==="wordsFade")&&P.phrase){
+    phrase=html`<span>${P.phrase.split(/\s+/).map((word,j)=>{
+      const p=prog(f,j*P.pStep,enter);
+      return html`<${Fragment} key=${j}>${j?" ":""}${P.phraseIn==="words"
+        ?html`<${Rise} p=${p}>${word}</${Rise}>`
+        :html`<span style=${{display:"inline-block",opacity:p,transform:`translateY(${(1-p)*.35}em)`}}>${word}</span>`}</${Fragment}>`;
+    })}</span>`;
+  } else if(s.prefix&&P.phraseIn==="typed"&&P.phrase){
+    const all=chars(P.phrase), shown=Math.min(all.length,Math.floor(f/P.typeStep));
+    phrase=html`<span>${all.slice(0,shown).join("")}<${Caret} color=${accent} on=${f<first&&blinkOn(f,P.phraseTyped)}/><span style=${{opacity:0}}>${all.slice(shown).join("")}</span></span>`;
+  } else if(s.prefix){
+    phrase=html`<span style=${{whiteSpace:"pre-line",overflowWrap:"anywhere",opacity:prog(f,0,enter)}}>${s.prefix}</span>`;
+  }
+
+  /* The line follows the incoming word's width, so a centred sentence glides left or right. */
+  let slotW;
+  if(follow&&words.length){
+    slotW=fit.widths[0];
+    for(let i=1;i<words.length;i++){
+      if(f<at[i].start)break;
+      slotW=fit.widths[i-1]+(fit.widths[i]-fit.widths[i-1])*prog(f,at[i].start,at[i].span,GLIDE);
+    }
+  }
+  const clip=style==="rollUp"||style==="rollDown"||style==="letters";
+  const reach=follow?Math.max(0,...fit.widths):0; /* a longer outgoing word may run past the narrowing line */
+  const slot={display:"grid",overflow:clip?"hidden":"visible",boxSizing:"content-box",width:slotW,
+    padding:`0 calc(.16em + ${reach}px) 0 .16em`,margin:`0 calc(-.16em - ${reach}px) 0 -.16em`,
+    color:accent,fontStyle:s.italic?"italic":"normal",textAlign:inline?"left":ALIGN[hx]};
+  const cell={gridArea:"1 / 1",whiteSpace:"nowrap"};
+
+  let items;
+  if(typing){
+    let cur=-1;
+    at.forEach((A,i)=>{if(f>=A.start)cur=i});
+    let text="", busy=false, since=0;
+    if(cur>=0){
+      const A=at[cur], local=f-A.start, prev=cur?chars(words[cur-1]):[], now=chars(words[cur]);
+      const delEnd=prev.length*A.del, typed=local-delEnd-A.pause;
+      if(local<delEnd)text=prev.slice(0,prev.length-Math.floor(local/A.del)).join("");
+      else text=now.slice(0,typed<0?0:Math.min(now.length,Math.floor(typed/A.typ)+1)).join("");
+      since=A.start+A.span; busy=f<since;
+    }
+    items=[...words.map((word,i)=>html`<span key=${i} aria-hidden="true" style=${{...cell,opacity:0}}>${word}</span>`),
+      html`<span key="typed" style=${cell}>${text}${f>=first&&html`<${Caret} color=${accent} on=${busy||blinkOn(f,since)}/>`}</span>`];
+  } else {
+    items=words.map((word,i)=>{
+      const A=at[i], next=at[i+1];
+      if(style==="letters"){
+        return html`<span key=${i} style=${cell}>${chars(word).map((c,j)=>{
+          const a=prog(f,A.start+j*A.ls,P.dl), b=next?prog(f,next.start+j*A.ls/2,P.dl):0;
+          return html`<span key=${j} style=${{display:"inline-block",whiteSpace:"pre",opacity:a*(1-b),transform:"translateY("+((1-a-b)*110)+"%)"}}>${c}</span>`;
+        })}</span>`;
+      }
+      let look;
+      if(style==="fade"||style==="blur"){
+        const delay=i?duration*(style==="fade"?.3:.2):0;
+        const a=prog(f,A.start+delay,duration-delay), b=next?prog(f,next.start,duration*(style==="fade"?.45:.6)):0;
+        look=style==="fade"
+          ?{opacity:a*(1-b),transform:`translateY(${(1-a)*.12}em)`}
+          :{opacity:a*(1-b),filter:(1-a)+b>.001?`blur(${((1-a)+b)*fs*.1}px)`:"none"};
+      } else {
+        const a=prog(f,A.start,duration), b=next?prog(f,next.start,duration):0;
+        look={opacity:a*(1-b),transform:"translateY("+((style==="rollDown"?a+b-1:1-a-b)*110)+"%)"};
+      }
+      return html`<span key=${i} style=${{...cell,...look}}>${word}</span>`;
+    });
+  }
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${base}>
-      ${s.prefix&&html`<span style=${fixed}>${s.prefix}</span>`}
-      <div style=${{display:"grid",overflow:"hidden",padding:"0 .16em",margin:"0 -.16em",color:hex(s.accentColor),
-        fontStyle:s.italic?"italic":"normal",textAlign:inline?"left":ALIGN[hx]}}>
-        ${words.map((word,i)=>{
-          const start=first+i*gap;
-          const a=prog(f,start,duration),b=i===words.length-1?0:prog(f,start+gap,duration);
-          return html`<span key=${i} style=${{gridArea:"1 / 1",whiteSpace:"nowrap",opacity:a*(1-b),
-            transform:"translateY("+((1-a-b)*110)+"%)"}}>${word}</span>`;
-        })}
-      </div>
+      ${phrase}
+      <div style=${slot}>${items}</div>
     </div>
   </${Frame}>`;
 }
@@ -3427,12 +3538,21 @@ Object.assign(TEMPLATES,{
   changing:{
     id:"changing",name:"Changing word",desc:"Swap highlighted words in a fixed phrase",mainText:s=>s.prefix,
     defaults:{prefix:"Fulfilment that",words:"connects.\ndelivers.\nscales.",interval:1.24,ink:"white",accentColor:"magenta",italic:true,
-      placement:"inline",size:133,weight:"500",margin:7,position:"mc",hold:1.48},
+      placement:"inline",size:133,weight:"500",margin:7,position:"mc",hold:1.48,
+      face:"serif",lineWidth:"fixed",phraseIn:"fade",phraseStagger:.2,wordIn:"rollUp"},
     controls:[contentField("prefix","Fixed phrase"),contentField("words","Changing words","textarea",{rows:5,hint:"One per line, up to eight. The last word remains visible for Hold."}),
+      {section:"Style",key:"face",label:"Typeface",type:"segmented",options:[["serif","Mackinac"],["sans","Helvetica Neue"]]},
+      {...choiceField("Style","weight","Weight",WEIGHTS_SERIF),showIf:s=>s.face!=="sans"},
+      {...choiceField("Style","weight","Weight",WEIGHTS_ANY),showIf:s=>s.face==="sans"},
       colourField("ink","Phrase"),colourField("accentColor","Changing words"),
-      {section:"Style",key:"italic",label:"Italic emphasis",type:"switch"},choiceField("Style","weight","Weight",WEIGHTS_SERIF),
+      {section:"Style",key:"italic",label:"Italic emphasis",type:"switch"},
       choiceField("Layout","placement","Landscape arrangement",[["inline","Single line"],["stack","Stacked"]]),
+      {section:"Layout",key:"lineWidth",label:"Line width",type:"segmented",options:[["fixed","Longest word"],["follow","Fits each word"]],showIf:s=>s.placement==="inline"&&s.ratio!=="9:16",
+        hint:"Longest word keeps the phrase still. Fits each word glides the sentence left or right as a shorter or longer word comes in, so a centred line stays centred."},
       sliderField("Layout","size","Text size",42,210,"px"),...positionFields,
+      {section:"Animation",key:"phraseIn",label:"Phrase entrance",type:"segmented",cols:2,options:PHRASE_IN},
+      {...sliderField("Animation","phraseStagger","Delay between phrase words",.04,.6,"s",.02),showIf:s=>s.phraseIn==="words"||s.phraseIn==="wordsFade"},
+      {section:"Animation",key:"wordIn",label:"Word change",type:"segmented",cols:2,options:CHANGE_IN},
       {...sliderField("Animation","interval","Word interval at normal pace",.48,2.4,"s",.04),hint:"The In slider scales the sequence. Intervals shorten when needed to fit the 10 second limit."}],
     inFrames:(s,M)=>changePlan(s,M).inF,Component:ChangingWord
   },
@@ -3453,6 +3573,7 @@ const settingsFor = (tid, stored) => {
      set on their own, so earlier settings and presets look the same. Later links can read earlier ones. */
   for (const [k, fn] of Object.entries(TEMPLATES[tid].linkedSizes || {})) if (stored?.[k] == null) s[k] = fn(s);
   if (s.entrance === "cascade") s.entrance = "wordsFade"; // Older saved settings and presets
+  if (tid === "changing" && s.face === "sans" && s.weight === "800") s.weight = "700"; // Helvetica Neue stops at Bold
   if (!RATIOS[s.ratio]) s.ratio = "16:9"; /* settings or presets saved with a ratio that's since been removed */
   if(!["colour","pattern","transparent"].includes(s.background)&&!(s.background==="image"&&photos.has(s.photo)))s.background="transparent";
   if(tid==="cinema"&&s.headline==="Into the Wild"&&s.over==="Travel series"&&s.detail==="A journey through the Norwegian fjords"){
@@ -5118,7 +5239,7 @@ function App({ fonts }) {
   const changeSetting=(key,value)=>{
     set(key,value);
     if(player&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&
-      (["exitStyle","motionStyle","badgeRise","entrance","countCurve","digitStyle"].includes(key)||tid==="pattern"&&["direction","treatment"].includes(key))){
+      (["exitStyle","motionStyle","badgeRise","entrance","countCurve","digitStyle","phraseIn","wordIn","lineWidth"].includes(key)||tid==="pattern"&&["direction","treatment"].includes(key))){
       player.seekTo(key==="exitStyle"?Math.max(0,t.exitStart-6):0);
       player.play();
     }
