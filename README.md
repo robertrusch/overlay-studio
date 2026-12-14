@@ -47,7 +47,7 @@ The five supplied SVGs are in the patterns folder. The editor uses their origina
 
 ## Hosting and maintenance
 
-Serve index.html, studio.css, mark.svg, fjord.webp, warehouse.webp, fonts/, maps/ and vendor/ together over HTTPS or localhost. Preserve filenames including the four split FFmpeg WASM parts. The original GitHub Pages site publishes from main. Hosting a new copy at another address gives it separate browser storage.
+Serve index.html, studio.css, mark.svg, fjord.webp, warehouse.webp, fonts/, fulfilment-centres/, maps/ and vendor/ together over HTTPS or localhost. Preserve filenames including the four split FFmpeg WASM parts. The original GitHub Pages site publishes from main. Hosting a new copy at another address gives it separate browser storage.
 
 The editor and templates live in index.html. The interface theme is in studio.css. Browser dependencies are bundled in vendor/studio. To refresh these bundles with npm installed, run `sh tools/rebuild.sh`. Third-party notices are included in vendor/studio. See the [Remotion licence](vendor/studio/Remotion-LICENSE.md) for company eligibility. Source for Mediabunny and the optional encoder modules is available from [Mediabunny 1.64.0](https://github.com/Vanilagy/mediabunny/tree/v1.64.0).
 
@@ -56,7 +56,7 @@ The editor and templates live in index.html. The interface theme is in studio.cs
 The brand's Magenta square, diamond and circle have slightly rounded corners everywhere they appear. Choose **Shapes** in the category menu for the three templates built around them.
 
 - **Shape sentence** makes a sentence appear word by word, with a square, diamond or circle the size of a capital jumping to the end of each new word. It stays after the last word. Put *asterisks* round the highlight. Under Motion, words can also rise, pop or be wiped in, and the shape can slide, hop or roll.
-- **Focus list** steps through a big list of words. The word in the middle takes the focus colour and a shape marker that jumps to each new word. The marker can stay one shape or morph to the next (square, diamond, circle) as each word lands. The other words fade and blur. Under Content, add a picture for any word: it pops in beside the word while that word has the focus. Pictures stay for the current session only.
+- **Focus list** steps through a big list of words. The word in the middle takes the focus colour and a shape marker that jumps to each new word. The marker can stay one shape or morph to the next (square, diamond, circle) as each word lands. The other words fade and blur. It starts with the group's 12 fulfilment centres and their photos from the website, bundled in fulfilment-centres/. Under Content, replace or remove a picture, or add one for any other word: it pops in beside the word while that word has the focus. Uploaded pictures stay for the current session only.
 - **Shape transition** pops one shape in small, then grows the other two to cover the frame. Cut to the next shot during Hold, and the shapes shrink back. Magenta stays the small leading shape, so it never fills the frame.
 
 Shapes are also an option in Changing word (before or after the word), Process steps (marker shape), Name badge (before the job title), Big number (before the label) and Chapter card (the number inside a shape).

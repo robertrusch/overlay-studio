@@ -3616,6 +3616,10 @@ const BACK_OUT = Easing.bezier(0.34, 1.56, 0.64, 1); /* a quick overshoot for po
 /* The three shapes as one square's scale and corner radius (share of the side), so one can morph into the next. */
 const SHAPE_CYCLE = ["square", "diamond", "circle"];
 const SHAPE_STATE = { square: { scale: 1, round: SHAPE_ROUND }, diamond: { scale: 0.78, round: SHAPE_ROUND }, circle: { scale: 1, round: 0.5 } };
+/* The group's fulfilment centres, the Focus list's starting words, with their photos from the website (bundled). */
+const CENTRES=[["Northampton","northampton"],["Dordrecht","dordrecht"],["Alblasserdam","alblasserdam"],["Venlo","venlo"],["Gorzów","gorzow"],["Mechelen","mechelen"],
+  ["Ostend","ostend"],["Columbus 1","columbus-1"],["Columbus 2","columbus-2"],["Las Vegas","las-vegas"],["Toronto","toronto"],["Brisbane","brisbane"]];
+const CENTRE_PHOTOS=Object.fromEntries(CENTRES.map(([name,file])=>[name,"fulfilment-centres/"+file+".webp"]));
 const SNAP = Easing.bezier(0.2, 0.9, 0.1, 1);
 /* Where the lowercase letters sit in a line box, from the font's own metrics (em units). */
 const metricsCache = new Map();
@@ -3757,10 +3761,11 @@ function focusPlan(s, M) {
   const words = focusWords(s), n = words.length, k = M.k;
   const enter = Math.round(9 * k);
   let step = Math.round(clamp(Number(s.interval) || 0.5, 0.2, 2) * FPS * k);
-  step = Math.max(5, Math.min(step, Math.floor((MAX_FRAMES - enter - 40) / Math.max(1, n - 1))));
+  step = Math.max(5, Math.min(step, Math.floor((MAX_FRAMES - enter - 40) / Math.max(1, n))));
   const move = Math.min(Math.round(7 * k), step - 1);
-  const starts = words.map((_, i) => i ? enter + (i - 1) * step : 0);
-  const inF = Math.max(M.enter, enter + Math.max(0, n - 1) * step + (n > 1 ? move : 0) + Math.round(5 * k));
+  /* The first word gets a full beat too, counted from halfway through the entrance. */
+  const starts = words.map((_, i) => i ? Math.round(enter / 2) + i * step : 0);
+  const inF = Math.max(M.enter, (n > 1 ? starts[n - 1] + move : enter) + Math.round(5 * k));
   return { words, n, enter, step, move, starts, inF };
 }
 /* An uploaded picture cut into a brand shape, drawn on a canvas so the export matches the preview. */
@@ -3845,15 +3850,19 @@ function FocusTemplate({ s, f, w, h, t }) {
   const images = words.map((word, i) => {
     const photo = pics[word];
     if (!photo || !photos.has(photo)) return null;
-    const tin = i ? P.starts[i] + P.move * 0.3 : P.enter * 0.6, tout = i < n - 1 ? P.starts[i + 1] : Infinity;
-    const sc = prog(f, tin, Math.round(9 * t.M.k), BACK_OUT) * (1 - prog(f, tout, Math.round(5 * t.M.k), EASE_IN)) * (1 - o);
+    const tin = i ? P.starts[i] + P.move * 0.3 : P.enter * 0.6, leave = i < n - 1 ? prog(f, P.starts[i + 1], Math.round(5 * t.M.k), EASE_IN) : 0;
+    const sc = prog(f, tin, Math.round(9 * t.M.k), BACK_OUT) * (1 - leave) * (1 - o);
     if (sc <= 0.001) return null;
     const [side, up] = IMAGE_SPOTS[i % IMAGE_SPOTS.length];
-    let cx = side > 0 ? leftOf(i) + widths[i] + fs * 0.18 + imgSize / 2 : leftOf(i) - room - fs * 0.18 - imgSize / 2;
-    /* Keep the picture inside the frame; on a narrow frame it overlaps the list instead. */
+    /* Beside the word, on the other side if there's no room, or else above or below it (a narrow frame). */
     const pad = w * s.margin / 100, blockLeft = hx === "l" ? pad : hx === "r" ? w - pad - block : (w - block) / 2;
-    cx = clamp(blockLeft + cx, pad + imgSize / 2, w - pad - imgSize / 2) - blockLeft;
-    const cy = height / 2 + up * row;
+    const rightX = leftOf(i) + widths[i] + fs * 0.18 + imgSize / 2, leftX = leftOf(i) - room - fs * 0.18 - imgSize / 2;
+    const fits = x => blockLeft + x - imgSize / 2 >= pad && blockLeft + x + imgSize / 2 <= w - pad;
+    let cx = side > 0 ? (fits(rightX) ? rightX : leftX) : (fits(leftX) ? leftX : rightX), cy = height / 2 + up * row;
+    if (!fits(cx)) {
+      cx = clamp(blockLeft + leftOf(i) + widths[i] * (side > 0 ? 0.75 : 0.25), pad + imgSize / 2, w - pad - imgSize / 2) - blockLeft;
+      cy = height / 2 + Math.sign(up) * (fs * 0.4 + imgSize / 2);
+    }
     return html`<div key=${"p" + i} style=${{ position: "absolute", left: cx - imgSize / 2, top: cy - imgSize / 2, width: imgSize, height: imgSize, transform: `scale(${sc})` }}>
       <${ShapeImage} photo=${photo} kind=${s.imageShape} size=${imgSize} /></div>`;
   });
@@ -3946,11 +3955,11 @@ Object.assign(TEMPLATES, {
   },
   focus: {
     id: "focus", name: "Focus list", desc: "Big list that steps to highlight each word", mainText: s => focusWords(s).slice(-1)[0] || "",
-    defaults: { words: "Picking\nPacking\nShipping\nReturns\nStorage\nCustoms\nTracking", face: "sans", weight: "500", ink: "white", accentColor: "magenta",
+    defaults: { words: CENTRES.map(([name]) => name).join("\n"), face: "sans", weight: "500", ink: "white", accentColor: "magenta",
       marker: "diamond", markerChange: "morph", markerColor: "magenta", dim: 30, blur: 60, rows: 2, spacing: 118, size: 150, position: "mc", margin: 6,
-      direction: "up", interval: 0.5, photos: {}, imageShape: "circle", imageSize: 190, hold: 1.6 },
+      direction: "up", interval: 0.5, photos: CENTRE_PHOTOS, imageShape: "circle", imageSize: 190, hold: 1.6 },
     controls: [
-      contentField("words", "Words", "textarea", { rows: 7, hint: "One per line, up to 16. The list steps through them in order and stops on the last." }),
+      contentField("words", "Words", "textarea", { rows: 7, hint: "One per line, up to 16. The list steps through them in order and stops on the last. It starts with the group's fulfilment centres and their photos." }),
       { section: "Content", key: "photos", label: "Pictures", type: "wordPhotos" },
       { section: "Content", key: "imageShape", label: "Picture shape", type: "segmented", options: SHAPE_OPTIONS },
       ...faceFields,
@@ -4015,6 +4024,22 @@ const settingsFor = (tid, stored) => {
 // Artwork stays in memory for the current session. Only framing settings are
 // serialised, so large images never displace saved presets in local storage.
 const photos=new Map();
+/* Pictures that ship with the studio (the group's fulfilment centres), loaded before the first render
+   so exports have them. Their keys are their paths, so settings that use them survive a reload. */
+const BUNDLED_PHOTOS=new Set(Object.values(CENTRE_PHOTOS));
+async function loadBundledPhotos(){
+  await Promise.allSettled(Object.values(CENTRE_PHOTOS).map(async path=>{
+    for(let attempt=0;attempt<2;attempt++){ /* one retry: a picture that still fails is simply left out */
+      try{
+        const img=new Image();
+        img.src=path+(attempt?"?retry":"");
+        await img.decode();
+        photos.set(path,{img,name:path.split("/").pop()});
+        return;
+      }catch{}
+    }
+  }));
+}
 async function loadPhoto(file){
   const img=new Image(), url=URL.createObjectURL(file);
   try{
@@ -4027,8 +4052,10 @@ async function loadPhoto(file){
 }
 function portableSettings(s){
   if(!s?.photo&&!s?.photos)return s;
-  const {photo,photos,...rest}=s; /* pictures live in this session only */
+  const {photo,photos:pics,...rest}=s;
   if(photo&&rest.background==="image")rest.background="transparent";
+  /* uploaded pictures live in this session only; the bundled ones are kept by path */
+  if(pics)rest.photos=Object.fromEntries(Object.entries(pics).filter(([,v])=>!String(v).startsWith("blob:")));
   return rest;
 }
 function ExportBackground({s,w,h}){
@@ -5486,7 +5513,7 @@ const galleryOrder="pattern trail focus shapes cinema changing boundary badge nu
 const poster={
   changing:'Fulfilment that<br><i>scales.</i>',
   trail:'Doorstep in<br><i>24 hours.</i><b class="sample-shape"></b>',
-  focus:'<small>Packing</small><b class="sample-shape"></b>Shipping<small>Returns</small>',
+  focus:'<small>Venlo</small><b class="sample-shape"></b>Gorzów<small>Mechelen</small>',
   shapes:'<div class="sample-shapes"><b></b><b></b><b></b></div>',
   boundary:'<svg viewBox="0 0 120 64"><polygon points="7,19 85,9 111,19 23,36" stroke="white" fill="#2f63387a" stroke-width="1.4"/><text x="60" y="52" fill="white" font-size="11" text-anchor="middle">250,000 sq ft</text></svg>',
   pattern:'<div class="pattern-poster"></div>',
@@ -5591,8 +5618,9 @@ function App({ fonts }) {
   const [all, updateAll] = useState(saved.settings && typeof saved.settings === "object" ? saved.settings : {});
   const [past,savePast]=useState([]),[future,saveFuture]=useState([]);
   useEffect(()=>{
-    const ids=new Set([all,...past.map(e=>e.all),...future.map(e=>e.all)].flatMap(a=>Object.values(a).map(v=>v?.photo)));
-    for(const key of photos.keys())if(!ids.has(key))photos.delete(key);
+    /* keep export backgrounds, Focus list pictures and the bundled photos */
+    const ids=new Set([all,...past.map(e=>e.all),...future.map(e=>e.all)].flatMap(a=>Object.values(a).flatMap(v=>[v?.photo,...Object.values(v?.photos||{})])));
+    for(const key of photos.keys())if(!ids.has(key)&&!BUNDLED_PHOTOS.has(key))photos.delete(key);
   },[all,past,future]);
   const lastEdit=useRef({});
   function setAll(change){
@@ -5756,7 +5784,7 @@ function App({ fonts }) {
   </div>`;
 }
 
-createRoot(document.getElementById("app")).render(html`<${App} fonts=${(await Promise.all([loadBrandFonts(),loadPatterns()]))[0]} />`);
+createRoot(document.getElementById("app")).render(html`<${App} fonts=${(await Promise.all([loadBrandFonts(),loadPatterns(),loadBundledPhotos()]))[0]} />`);
 </script>
 
 </body>
