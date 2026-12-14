@@ -607,7 +607,7 @@ function TitleTemplate({ s, f, w, h, t }) {
     return html`<div key=${li} style=${fadeUp(p)}>${words(line)}</div>`;
   });
 
-  const ebSize = Math.max(fs * 0.19, 20 * u);
+  const ebSize = s.eyebrowSize * u;
   const subP = prog(f, P.subStart, M.enter);
 
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
@@ -617,7 +617,7 @@ function TitleTemplate({ s, f, w, h, t }) {
         <${Rise} p=${prog(f, 2, M.enter)} o=${o0}>${s.eyebrow}</${Rise}>
       </div>`}
       <div style=${{ fontFamily: FONT.serif, fontWeight: Number(s.weight), fontSize: fs, lineHeight: 1.04, letterSpacing: "-0.015em", color: hex(s.titleColor), textWrap: "balance" }}>${titleLines}</div>
-      ${P.subOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: Math.max(fs * 0.3, 22 * u), lineHeight: 1.35, color: hex(s.subColor), marginTop: fs * 0.32, maxWidth: maxW * 0.92, opacity: subP * (1 - o2), transform: `translateY(${(1 - subP) * 0.5 - o2 * 0.3}em)`, whiteSpace: "pre-line" }}>${s.subtitle}</div>`}
+      ${P.subOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: s.subSize * u, lineHeight: 1.35, color: hex(s.subColor), marginTop: fs * 0.32, maxWidth: maxW * 0.92, opacity: subP * (1 - o2), transform: `translateY(${(1 - subP) * 0.5 - o2 * 0.3}em)`, whiteSpace: "pre-line" }}>${s.subtitle}</div>`}
     </div>
   </${Frame}>`;
 }
@@ -650,7 +650,8 @@ function BadgeTemplate({ s, f, w, h, t }) {
   const oText = exitAt(s, f, t, 0), oShape = exitAt(s, f, t, 2);
   const pName = prog(f, P.nameStart, M.enter), pJob = prog(f, P.jobStart, M.enter);
   const nameStyle = { fontFamily: s.nameFont === "sans" ? FONT.sans : FONT.serif, fontWeight: Number(s.nameWeight), fontSize: fs, lineHeight: 1.1, color: hex(s.nameColor), whiteSpace: "nowrap", letterSpacing: s.nameFont === "sans" ? "-0.01em" : "-0.005em" };
-  const jobStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: fs * 0.5, lineHeight: 1.25, color: hex(s.jobColor), whiteSpace: "nowrap", letterSpacing: "0.01em" };
+  const js = s.jobSize * u;
+  const jobStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: js, lineHeight: 1.25, color: hex(s.jobColor), whiteSpace: "nowrap", letterSpacing: "0.01em" };
   const name = String(s.name || "");
   let body;
 
@@ -673,7 +674,7 @@ function BadgeTemplate({ s, f, w, h, t }) {
       <${Plate} bg=${hex(s.panelColor)} p=${prog(f, 0, M.enter)} o=${oShape} origin=${origin} align=${ITEMS[hx]} padding=${`${fs * 0.24}px ${fs * 0.5}px ${fs * 0.28}px`}>
         <${Rise} p=${pName} o=${oText} style=${nameStyle}>${name}</${Rise}>
       </${Plate}>
-      ${P.jobOn && html`<${Plate} bg=${hex(s.accentColor)} p=${prog(f, P.plate2Start, M.enter)} o=${oShape} origin=${origin} align=${ITEMS[hx]} padding=${`${fs * 0.16}px ${fs * 0.5}px ${fs * 0.19}px`}>
+      ${P.jobOn && html`<${Plate} bg=${hex(s.accentColor)} p=${prog(f, P.plate2Start, M.enter)} o=${oShape} origin=${origin} align=${ITEMS[hx]} padding=${`${js * 0.32}px ${fs * 0.5}px ${js * 0.38}px`}>
         <${Rise} p=${pJob} o=${oText} style=${jobStyle}>${s.job}</${Rise}>
       </${Plate}>`}
     </div>`;
@@ -745,7 +746,7 @@ function NumberTemplate({ s, f, w, h, t }) {
   }
 
   const pLabel = prog(f, P.labelStart, M.enter), pSource = prog(f, P.sourceStart, M.enter);
-  const labelSize = Math.max(fs * 0.155, 24 * u);
+  const labelSize = s.labelSize * u;
   /* The exporter clips only one level deep, so the rolling columns (each its own mask) sit in an unmasked line
      that fades out; counting digits rise out of the line's mask instead. */
   const roll = s.digitStyle === "roll";
@@ -764,7 +765,7 @@ function NumberTemplate({ s, f, w, h, t }) {
         </div>
       </div>
       ${P.labelOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: labelSize, lineHeight: 1.3, color: hex(s.labelColor), marginTop: fs * 0.08, maxWidth: Math.min(w - 2 * padX, labelSize * 22), opacity: pLabel * (1 - o1), transform: `translateY(${(1 - pLabel) * 0.5 - o1 * 0.3}em)` }}>${s.label}</div>`}
-      ${P.sourceOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: Math.max(labelSize * 0.55, 16 * u), lineHeight: 1.3, color: hex(s.labelColor), marginTop: labelSize * 0.6, opacity: 0.72 * pSource * (1 - o2) }}>${s.source}</div>`}
+      ${P.sourceOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: s.sourceSize * u, lineHeight: 1.3, color: hex(s.labelColor), marginTop: labelSize * 0.6, opacity: 0.72 * pSource * (1 - o2) }}>${s.source}</div>`}
     </div>
   </${Frame}>`;
 }
@@ -950,7 +951,7 @@ function QuoteTemplate({ s, f, w, h, t }) {
   const padX = (w * s.margin) / 100, maxW = ((w - 2 * padX) * s.maxWidth) / 100;
   const accent = hex(s.accentColor);
   const o0 = exitAt(s, f, t, 0), o1 = exitAt(s, f, t, 1), o2 = exitAt(s, f, t, 2);
-  const as = Math.max(fs * 0.36, 26 * u);
+  const as = s.nameSize * u;
   const pm = prog(f, 0, M.enter), pa = prog(f, P.attrStart, M.enter);
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ maxWidth: maxW, display: "flex", flexDirection: "column", alignItems: ITEMS[hx] }}>
@@ -1008,7 +1009,7 @@ function PointsTemplate({ s, f, w, h, t }) {
   const serif = s.itemFont === "serif";
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ maxWidth: maxW, display: "flex", flexDirection: "column", alignItems: ITEMS[hx] }}>
-      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: fs * 1.5, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 0.75, textWrap: "balance" }}>
+      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: s.headingSize * u, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 0.75, textWrap: "balance" }}>
         <${HighlightText} L=${headL} entrance="words" f=${f} M=${M} o=${o0} accentStyle=${accentStyleFor(s, "markerColor")} />
       </div>`}
       <div style=${{ display: "flex", flexDirection: "column", alignItems: ITEMS[hx], gap: fs * (s.spacing / 100) }}>
@@ -1108,7 +1109,7 @@ function StatsTemplate({ s, f, w, h, t }) {
   const u = Math.min(w, h) / 1080, fs = s.size * u, hx = s.position[1];
   const padX = (w * s.margin) / 100;
   const layout = s.layout === "auto" ? (w >= h ? "row" : P.stats.length === 4 ? "grid" : "column") : s.layout;
-  const labelSize = Math.max(fs * 0.24, 28 * u);
+  const labelSize = s.labelSize * u;
   const numStyle = { fontFamily: s.numFont === "sans" ? FONT.sans : FONT.serif, fontWeight: Number(s.numWeight), fontSize: fs, letterSpacing: "-0.02em", color: hex(s.numColor) };
   const affix = { color: hex(s.affixColor) };
   const cells = P.stats.map((st, i) => {
@@ -1158,13 +1159,13 @@ function EndTemplate({ s, f, w, h, t }) {
   const padX = (w * s.margin) / 100, maxW = ((w - 2 * padX) * s.maxWidth) / 100;
   const accent = hex(s.accentColor);
   const o0 = exitAt(s, f, t, 0), o1 = exitAt(s, f, t, 1), o2 = exitAt(s, f, t, 2);
-  const pillSize = Math.max(fs * 0.3, 24 * u);
+  const pillSize = s.ctaSize * u;
   const outline = s.pillStyle === "outline";
   const pillColor = hex(s.pillColor);
   const pPill = prog(f, P.pillStart, M.enter), pSmall = prog(f, P.smallStart, M.enter);
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ maxWidth: maxW, display: "flex", flexDirection: "column", alignItems: ITEMS[hx] }}>
-      ${P.ebOn && html`<${Eyebrow} s=${s} f=${f} M=${M} o=${o0} size=${Math.max(fs * 0.19, 20 * u)} accent=${accent} marginBottom=${fs * 0.3} />`}
+      ${P.ebOn && html`<${Eyebrow} s=${s} f=${f} M=${M} o=${o0} size=${s.eyebrowSize * u} accent=${accent} marginBottom=${fs * 0.3} />`}
       <div style=${{ fontFamily: FONT.serif, fontWeight: Number(s.weight), fontSize: fs, lineHeight: 1.04, letterSpacing: "-0.015em", color: hex(s.headlineColor), textWrap: "balance" }}>
         <${HighlightText} L=${P.L} entrance=${s.entrance} f=${f} M=${M} o=${o1} accentStyle=${accentStyleFor(s)} />
       </div>
@@ -1172,7 +1173,7 @@ function EndTemplate({ s, f, w, h, t }) {
         <div style=${{ position: "absolute", inset: 0, borderRadius: 9999, background: outline ? "transparent" : pillColor, border: outline ? `${Math.max(2 * u, pillSize * 0.08)}px solid ${pillColor}` : "none", transform: `scaleX(${pPill * (1 - o2)})`, transformOrigin: originFor(hx) }}></div>
         <${Rise} p=${prog(f, P.pillTextStart, M.enter)} o=${o2} style=${{ position: "relative" }}>${s.cta}${s.ctaArrow ? " →" : ""}</${Rise}>
       </div>`}
-      ${P.smallOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: pillSize * 0.8, lineHeight: 1.3, color: hex(s.smallColor), marginTop: P.ctaOn ? pillSize * 0.9 : fs * 0.45, opacity: pSmall * (1 - o2), transform: `translateY(${(1 - pSmall) * 0.5 - o2 * 0.3}em)` }}>${s.small}</div>`}
+      ${P.smallOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: s.smallSize * u, lineHeight: 1.3, color: hex(s.smallColor), marginTop: P.ctaOn ? pillSize * 0.9 : fs * 0.45, opacity: pSmall * (1 - o2), transform: `translateY(${(1 - pSmall) * 0.5 - o2 * 0.3}em)` }}>${s.small}</div>`}
     </div>
   </${Frame}>`;
 }
@@ -1512,7 +1513,8 @@ function StepsTemplate({ s, f, w, h, t }) {
   };
   const serif = s.labelFont === "serif";
   const labelStyle = { fontFamily: serif ? FONT.serif : FONT.sans, fontWeight: 500, fontSize: fs, lineHeight: 1.25, color: hex(s.labelColor) };
-  const detailStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: fs * 0.62, lineHeight: 1.35, color: hex(s.labelColor), marginTop: fs * 0.18 };
+  const ds = s.detailSize * u;
+  const detailStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: ds, lineHeight: 1.35, color: hex(s.labelColor), marginTop: fs * 0.18 };
 
   const stepParts = (st, i) => {
     const pop = n ? spring({ fps: FPS, frame: f - P.arrive[i], config: { damping: 12 }, durationInFrames: Math.round(M.enter * 0.8) }) : 0;
@@ -1535,7 +1537,7 @@ function StepsTemplate({ s, f, w, h, t }) {
           ${node}<div style=${{ marginTop: fs * 0.55, padding: "0 0.3em", maxWidth: "100%" }}>${text}</div></div>`; })}
     </div>`;
   } else {
-    const rowH = d + fs * (P.anyDetail ? 1.5 : 0.8);
+    const rowH = d + (P.anyDetail ? fs * 0.663 + ds * 1.35 : fs * 0.8); /* room for one line of detail */
     body = html`<div style=${{ position: "relative", display: "flex", flexDirection: "column" }}>
       ${segments(rowH)}
       ${P.steps.map((st, i) => { const { node, text } = stepParts(st, i);
@@ -1546,7 +1548,7 @@ function StepsTemplate({ s, f, w, h, t }) {
 
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ display: "flex", flexDirection: "column", alignItems: ITEMS[hx], maxWidth: w - 2 * padX }}>
-      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: fs * 1.6, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 1.1, textAlign: ALIGN[hx], textWrap: "balance" }}>
+      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: s.headingSize * u, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 1.1, textAlign: ALIGN[hx], textWrap: "balance" }}>
         <${HighlightText} L=${planLines(s.heading, "words", 0, M)} entrance="words" f=${f} M=${M} o=${o} accentStyle=${accentStyleFor(s, "nodeColor")} />
       </div>`}
       ${body}
@@ -1594,7 +1596,7 @@ function CompareTemplate({ s, f, w, h, t }) {
   const padX = (w * s.margin) / 100;
   const orient = compareOrient(s, w, h);
   const o = exitAt(s, f, t, 0), oS = exitAt(s, f, t, 1);
-  const labelSize = Math.max(fs * 0.2, 22 * u);
+  const labelSize = s.labelSize * u;
   const labelStyle = { fontFamily: FONT.sans, fontWeight: 500, fontSize: labelSize, lineHeight: 1.2, letterSpacing: "0.12em", textTransform: "uppercase", color: hex(s.labelColor) };
 
   const side = (left) => {
@@ -1629,7 +1631,7 @@ function CompareTemplate({ s, f, w, h, t }) {
 
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ display: "flex", flexDirection: "column", alignItems: ITEMS[hx], maxWidth: w - 2 * padX }}>
-      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: Math.max(fs * 0.55, 30 * u), lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 0.45, textAlign: ALIGN[hx], textWrap: "balance" }}>
+      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: s.headingSize * u, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 0.45, textAlign: ALIGN[hx], textWrap: "balance" }}>
         <${HighlightText} L=${planLines(s.heading, "words", 0, M)} entrance="words" f=${f} M=${M} o=${o} accentStyle=${accentStyleFor(s, "winColor")} />
       </div>`}
       ${body}
@@ -1723,7 +1725,7 @@ function BarsTemplate({ s, f, w, h, t }) {
 
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ display: "flex", flexDirection: "column", alignItems: ITEMS[hx], maxWidth: w - 2 * padX, opacity: 1 - o, transform: `translateY(${-o * fs * 0.4}px)` }}>
-      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: fs * 1.7, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 1.1, textAlign: ALIGN[hx], textWrap: "balance" }}>
+      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: s.headingSize * u, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 1.1, textAlign: ALIGN[hx], textWrap: "balance" }}>
         <${HighlightText} L=${planLines(s.heading, "words", 0, M)} entrance="words" f=${f} M=${M} o=${0} accentStyle=${accentStyleFor(s, "highlightColor")} />
       </div>`}
       ${chart}
@@ -1783,7 +1785,7 @@ function ChapterTemplate({ s, f, w, h, t }) {
     : html`<${Rise} p=${prog(f, 0, M.enter)} o=${o0}>${P.num}</${Rise}>`}</div>`;
   const pLine = prog(f, P.lineStart, M.enter);
   const thick = Math.max(3 * u, fs * 0.05);
-  const ebSize = Math.max(fs * 0.27, 22 * u);
+  const ebSize = s.eyebrowSize * u;
   const pSub = prog(f, P.subStart, M.enter);
   const text = html`<div style=${{ display: "flex", flexDirection: "column", alignItems: layout === "side" ? "flex-start" : ITEMS[hx], textAlign: layout === "side" ? "left" : ALIGN[hx], minWidth: 0 }}>
     ${P.ebOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 500, fontSize: ebSize, lineHeight: 1.2, letterSpacing: "0.14em", textTransform: "uppercase", color: hex(s.eyebrowColor), marginBottom: fs * 0.22 }}>
@@ -1791,7 +1793,7 @@ function ChapterTemplate({ s, f, w, h, t }) {
     <div style=${{ fontFamily: FONT.serif, fontWeight: Number(s.weight), fontSize: fs, lineHeight: 1.06, letterSpacing: "-0.015em", color: hex(s.titleColor), textWrap: "balance" }}>
       <${HighlightText} L=${P.L} entrance=${s.entrance} f=${f} M=${M} o=${o1} accentStyle=${accentStyleFor(s)} />
     </div>
-    ${P.subOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: Math.max(fs * 0.34, 22 * u), lineHeight: 1.35, color: hex(s.subColor), marginTop: fs * 0.3, opacity: pSub * (1 - o2), transform: `translateY(${(1 - pSub) * 0.5 - o2 * 0.3}em)` }}>${s.subtitle}</div>`}
+    ${P.subOn && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: s.subSize * u, lineHeight: 1.35, color: hex(s.subColor), marginTop: fs * 0.3, opacity: pSub * (1 - o2), transform: `translateY(${(1 - pSub) * 0.5 - o2 * 0.3}em)` }}>${s.subtitle}</div>`}
   </div>`;
 
   let body;
@@ -1922,7 +1924,7 @@ function TagTemplate({ s, f, w, h, t }) {
   const dir = right ? -1 : 1;
   const serif = s.font === "serif";
   const mainStyle = { fontFamily: serif ? FONT.serif : FONT.sans, fontWeight: Number(s.weight), fontSize: fs, lineHeight: 1.15, color: hex(s.textColor), whiteSpace: "nowrap" };
-  const subStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: fs * 0.72, lineHeight: 1.25, color: hex(s.textColor), opacity: 0.8, whiteSpace: "nowrap" };
+  const subStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: s.subSize * u, lineHeight: 1.25, color: hex(s.textColor), opacity: 0.8, whiteSpace: "nowrap" };
   const axis = hx === "c" ? "y" : "x";
   const text = html`<div style=${{ display: "flex", flexDirection: "column", alignItems: right ? "flex-end" : hx === "c" ? "center" : "flex-start", gap: fs * 0.08 }}>
     <${Rise} p=${prog(f, P.textStart, M.enter)} o=${oText} axis=${axis} dir=${dir} style=${mainStyle}>${s.text}</${Rise}>
@@ -2334,7 +2336,7 @@ function LinesTemplate({ s, f, w, h, t }) {
   const legendOn = s.legend && P.series.length > 1;
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ display: "flex", flexDirection: "column", alignItems: ITEMS[hx], opacity: 1 - o, transform: `translateY(${-o * fs * 0.4}px)` }}>
-      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: fs * 1.6, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 0.7, textAlign: ALIGN[hx], textWrap: "balance", maxWidth: W }}>
+      ${P.headOn && html`<div style=${{ fontFamily: FONT.serif, fontWeight: 500, fontSize: s.headingSize * u, lineHeight: 1.08, letterSpacing: "-0.015em", color: hex(s.headingColor), marginBottom: fs * 0.7, textAlign: ALIGN[hx], textWrap: "balance", maxWidth: W }}>
         <${HighlightText} L=${planLines(s.heading, "words", 0, M)} entrance="words" f=${f} M=${M} o=${0} accentStyle=${accentStyleFor(s, "c1")} />
       </div>`}
       ${legendOn && html`<div style=${{ display: "flex", flexWrap: "wrap", gap: `${fs * 0.35}px ${fs * 1.1}px`, marginBottom: fs * 0.8, width: W, paddingLeft: leftG, justifyContent: "flex-start", opacity: fadeIn }}>
@@ -2388,7 +2390,9 @@ const TEMPLATES = {
       { section: "Content", key: "subtitleOn", label: "Subtitle", type: "switch" },
       { section: "Content", key: "subtitle", label: "Subtitle text", type: "textarea", rows: 2, showIf: (s) => s.subtitleOn },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Title size", type: "slider", min: 48, max: 260, step: 1, unit: "px" },
+      { section: "Layout", key: "eyebrowSize", label: "Eyebrow size", type: "slider", min: 12, max: 100, step: 1, unit: "px", showIf: (s) => s.eyebrowOn },
+      { section: "Layout", key: "size", label: "Title size", type: "slider", min: 48, max: 260, step: 1, unit: "px", hint: "The eyebrow and subtitle sizes follow it until you set them." },
+      { section: "Layout", key: "subSize", label: "Subtitle size", type: "slider", min: 14, max: 120, step: 1, unit: "px", showIf: (s) => s.subtitleOn },
       { section: "Layout", key: "maxWidth", label: "Max width", type: "slider", min: 30, max: 100, step: 1, unit: "%" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "weight", label: "Title weight", type: "select", options: WEIGHTS_SERIF },
@@ -2400,6 +2404,7 @@ const TEMPLATES = {
       { section: "Style", key: "eyebrowColor", label: "Eyebrow colour", type: "swatch", showIf: (s) => s.eyebrowOn },
       { section: "Animation", key: "entrance", label: "Entrance", type: "segmented", options: [["words", "Words rise"], ["wordsFade", "Words fade"], ["lines", "Lines rise"], ["fade", "Fade up"]], cols: 2 },
     ],
+    linkedSizes: { eyebrowSize: (s) => Math.max(s.size * 0.19, 20), subSize: (s) => Math.max(s.size * 0.3, 22) },
     inFrames: (s, M) => titlePlan(s, M).inF,
     Component: TitleTemplate,
   },
@@ -2419,7 +2424,8 @@ const TEMPLATES = {
       { section: "Content", key: "jobOn", label: "Job title", type: "switch" },
       { section: "Content", key: "job", label: "Job title text", type: "text", showIf: (s) => s.jobOn, max: 80 },
       { section: "Layout", key: "anchor", label: "Position", type: "position", allowed: ["tl", "tr", "bl", "bc", "br"] },
-      { section: "Layout", key: "size", label: "Name size", type: "slider", min: 28, max: 120, step: 1, unit: "px" },
+      { section: "Layout", key: "size", label: "Name size", type: "slider", min: 28, max: 120, step: 1, unit: "px", hint: "The job title size follows it until you set it." },
+      { section: "Layout", key: "jobSize", label: "Job title size", type: "slider", min: 12, max: 80, step: 1, unit: "px", showIf: (s) => s.jobOn },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section:"Animation", key:"badgeRise",label:"Lift text from below",type:"switch",showIf:s=>s.style==="bar"&&s.anchor!=="bc" },
       { section: "Style", key: "style", label: "Badge style", type: "segmented", options: [["bar", "Bar"], ["panel", "Panel"], ["pill", "Pill"]] },
@@ -2430,6 +2436,7 @@ const TEMPLATES = {
       { section: "Style", key: "panelColor", label: "Panel colour", type: "swatch", showIf: (s) => s.style !== "bar" },
       { section: "Style", key: "accentColor", label: "Accent colour", type: "swatch", hint: "The bar, or the job title panel.", showIf: (s) => s.style !== "pill" },
     ],
+    linkedSizes: { jobSize: (s) => s.size * 0.5 },
     inFrames: (s, M) => badgePlan(s, M).inF,
     Component: BadgeTemplate,
   },
@@ -2456,7 +2463,9 @@ const TEMPLATES = {
       { section: "Content", key: "sourceOn", label: "Source line", type: "switch" },
       { section: "Content", key: "source", label: "Source text", type: "text", showIf: (s) => s.sourceOn, max: 90 },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Number size", type: "slider", min: 80, max: 420, step: 2, unit: "px" },
+      { section: "Layout", key: "size", label: "Number size", type: "slider", min: 80, max: 420, step: 2, unit: "px", hint: "The label and source sizes follow it until you set them." },
+      { section: "Layout", key: "labelSize", label: "Label size", type: "slider", min: 14, max: 120, step: 1, unit: "px", showIf: (s) => s.labelOn },
+      { section: "Layout", key: "sourceSize", label: "Source size", type: "slider", min: 10, max: 80, step: 1, unit: "px", showIf: (s) => s.sourceOn },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "numFont", label: "Number typeface", type: "segmented", options: [["serif", "Mackinac"], ["sans", "Helvetica"]] },
       { section: "Style", key: "numWeight", label: "Number weight", type: "select", options: WEIGHTS_ANY },
@@ -2468,6 +2477,7 @@ const TEMPLATES = {
       { section: "Animation", key: "countFrom", label: "Start value", type: "number", showIf: (s) => s.digitStyle === "count" && s.countFromOn },
     ],
     inParam: { key: "countDuration", min: 0.5, max: 5 },
+    linkedSizes: { labelSize: (s) => Math.max(s.size * 0.155, 24), sourceSize: (s) => Math.max(s.labelSize * 0.55, 16) },
     inFrames: (s, M) => numberPlan(s, M).inF,
     Component: NumberTemplate,
   },
@@ -2538,7 +2548,8 @@ const TEMPLATES = {
       { section: "Content", key: "name", label: "Name", type: "text", max: 60, showIf: (s) => s.attrOn },
       { section: "Content", key: "role", label: "Role and company", type: "text", max: 80, showIf: (s) => s.attrOn },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Quote size", type: "slider", min: 36, max: 160, step: 1, unit: "px" },
+      { section: "Layout", key: "size", label: "Quote size", type: "slider", min: 36, max: 160, step: 1, unit: "px", hint: "The name size follows it until you set it." },
+      { section: "Layout", key: "nameSize", label: "Name and role size", type: "slider", min: 14, max: 100, step: 1, unit: "px", showIf: (s) => s.attrOn },
       { section: "Layout", key: "maxWidth", label: "Max width", type: "slider", min: 30, max: 100, step: 1, unit: "%" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "weight", label: "Quote weight", type: "select", options: WEIGHTS_SERIF },
@@ -2548,6 +2559,7 @@ const TEMPLATES = {
       { section: "Style", key: "nameColor", label: "Name colour", type: "swatch", showIf: (s) => s.attrOn },
       { section: "Animation", key: "entrance", label: "Entrance", type: "segmented", options: [["words", "Words rise"], ["lines", "Lines rise"], ["fade", "Fade up"]] },
     ],
+    linkedSizes: { nameSize: (s) => Math.max(s.size * 0.36, 26) },
     inFrames: (s, M) => quotePlan(s, M).inF,
     Component: QuoteTemplate,
   },
@@ -2568,7 +2580,8 @@ const TEMPLATES = {
       { section: "Content", key: "heading", label: "Heading text", type: "text", max: 80, showIf: (s) => s.headingOn, hint: "Wrap words in *asterisks* to highlight them." },
       { section: "Content", key: "rowsPoints", label: "Points", type: "rows", editor: "points" },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 24, max: 100, step: 1, unit: "px" },
+      { section: "Layout", key: "headingSize", label: "Heading size", type: "slider", min: 24, max: 200, step: 1, unit: "px", showIf: (s) => s.headingOn },
+      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 24, max: 100, step: 1, unit: "px", hint: "The heading size follows it until you set it." },
       { section: "Layout", key: "spacing", label: "Space between points", type: "slider", min: 10, max: 150, step: 1, unit: "%" },
       { section: "Layout", key: "maxWidth", label: "Max width", type: "slider", min: 30, max: 100, step: 1, unit: "%" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
@@ -2579,6 +2592,7 @@ const TEMPLATES = {
       { section: "Style", key: "headingColor", label: "Heading colour", type: "swatch", showIf: (s) => s.headingOn },
       { section: "Style", key: "itemColor", label: "Points colour", type: "swatch" },
     ],
+    linkedSizes: { headingSize: (s) => s.size * 1.5 },
     inFrames: (s, M) => pointsPlan(s, M).inF,
     Component: PointsTemplate,
   },
@@ -2603,7 +2617,8 @@ const TEMPLATES = {
       { section: "Layout", key: "layout", label: "Arrangement", type: "segmented", options: [["auto", "Auto"], ["row", "Row"], ["grid", "2 × 2"], ["column", "Column"]], hint: "Auto puts the stats in a row in 16:9 and stacks them in 9:16." },
       { section: "Layout", key: "dividers", label: "Dividers between stats", type: "switch", showIf: (s) => s.layout === "row" || s.layout === "auto" },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Number size", type: "slider", min: 60, max: 260, step: 2, unit: "px" },
+      { section: "Layout", key: "size", label: "Number size", type: "slider", min: 60, max: 260, step: 2, unit: "px", hint: "The label size follows it until you set it." },
+      { section: "Layout", key: "labelSize", label: "Label size", type: "slider", min: 14, max: 100, step: 1, unit: "px" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "numFont", label: "Number typeface", type: "segmented", options: [["serif", "Mackinac"], ["sans", "Helvetica"]] },
       { section: "Style", key: "numWeight", label: "Number weight", type: "select", options: WEIGHTS_ANY },
@@ -2612,6 +2627,7 @@ const TEMPLATES = {
       { section: "Style", key: "labelColor", label: "Label and divider colour", type: "swatch" },
       { section: "Animation", key: "digitStyle", label: "Digits", type: "segmented", options: [["count", "Count up"], ["roll", "Roll"], ["none", "No count"]] },
     ],
+    linkedSizes: { labelSize: (s) => Math.max(s.size * 0.24, 28) },
     inFrames: (s, M) => statsPlan(s, M).inF,
     Component: StatsTemplate,
   },
@@ -2639,7 +2655,10 @@ const TEMPLATES = {
       { section: "Content", key: "smallOn", label: "Small print", type: "switch" },
       { section: "Content", key: "small", label: "Small print text", type: "text", max: 80, placeholder: "www.example.com", showIf: (s) => s.smallOn },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Headline size", type: "slider", min: 48, max: 220, step: 1, unit: "px" },
+      { section: "Layout", key: "eyebrowSize", label: "Eyebrow size", type: "slider", min: 12, max: 100, step: 1, unit: "px", showIf: (s) => s.eyebrowOn },
+      { section: "Layout", key: "size", label: "Headline size", type: "slider", min: 48, max: 220, step: 1, unit: "px", hint: "The other text sizes follow it until you set them." },
+      { section: "Layout", key: "ctaSize", label: "Call to action size", type: "slider", min: 14, max: 100, step: 1, unit: "px", showIf: (s) => s.ctaOn },
+      { section: "Layout", key: "smallSize", label: "Small print size", type: "slider", min: 12, max: 80, step: 1, unit: "px", showIf: (s) => s.smallOn },
       { section: "Layout", key: "maxWidth", label: "Max width", type: "slider", min: 30, max: 100, step: 1, unit: "%" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "weight", label: "Headline weight", type: "select", options: WEIGHTS_SERIF },
@@ -2654,6 +2673,7 @@ const TEMPLATES = {
       { section: "Style", key: "eyebrowColor", label: "Eyebrow colour", type: "swatch", showIf: (s) => s.eyebrowOn },
       { section: "Animation", key: "entrance", label: "Entrance", type: "segmented", options: [["words", "Words rise"], ["lines", "Lines rise"], ["fade", "Fade up"]] },
     ],
+    linkedSizes: { eyebrowSize: (s) => Math.max(s.size * 0.19, 20), ctaSize: (s) => Math.max(s.size * 0.3, 24), smallSize: (s) => Math.max(s.size * 0.3, 24) * 0.8 },
     inFrames: (s, M) => endPlan(s, M).inF,
     Component: EndTemplate,
   },
@@ -2745,7 +2765,9 @@ const TEMPLATES = {
       { section: "Content", key: "rowsSteps", label: "Steps", type: "rows", editor: "steps" },
       { section: "Layout", key: "orientation", label: "Direction", type: "segmented", options: [["auto", "Auto"], ["row", "Across"], ["column", "Down"]], hint: "Auto runs across in 16:9 and down in 9:16." },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 20, max: 90, step: 1, unit: "px" },
+      { section: "Layout", key: "headingSize", label: "Heading size", type: "slider", min: 24, max: 200, step: 1, unit: "px", showIf: (s) => s.headingOn },
+      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 20, max: 90, step: 1, unit: "px", hint: "The heading and detail sizes follow it until you set them." },
+      { section: "Layout", key: "detailSize", label: "Detail size", type: "slider", min: 10, max: 80, step: 1, unit: "px", hint: "The text after a | in a step." },
       { section: "Layout", key: "length", label: "Line length", type: "slider", min: 30, max: 100, step: 1, unit: "%", showIf: (s) => stepsOrient(s) === "row" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "node", label: "Step markers", type: "segmented", options: [["number", "Numbers"], ["tick", "Ticks"], ["dot", "Dots"]] },
@@ -2757,6 +2779,7 @@ const TEMPLATES = {
       { section: "Style", key: "headingColor", label: "Heading colour", type: "swatch", showIf: (s) => s.headingOn },
       { section: "Style", key: "accentItalic", label: "Highlighted words in italic", type: "switch", showIf: (s) => s.headingOn },
     ],
+    linkedSizes: { headingSize: (s) => s.size * 1.6, detailSize: (s) => s.size * 0.62 },
     inFrames: (s, M) => stepsPlan(s, M).inF,
     Component: StepsTemplate,
   },
@@ -2785,7 +2808,9 @@ const TEMPLATES = {
       { section: "Content", key: "countUp", label: "Count up numbers", type: "switch", hint: "Values with a number in them, like 72h or €4.20, count up from zero." },
       { section: "Layout", key: "orientation", label: "Arrangement", type: "segmented", options: [["auto", "Auto"], ["row", "Side by side"], ["column", "Stacked"]], hint: "Auto puts them side by side in 16:9 and stacks them in 9:16." },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Value size", type: "slider", min: 50, max: 240, step: 2, unit: "px" },
+      { section: "Layout", key: "headingSize", label: "Heading size", type: "slider", min: 20, max: 200, step: 1, unit: "px", showIf: (s) => s.headingOn },
+      { section: "Layout", key: "labelSize", label: "Label size", type: "slider", min: 12, max: 100, step: 1, unit: "px" },
+      { section: "Layout", key: "size", label: "Value size", type: "slider", min: 50, max: 240, step: 2, unit: "px", hint: "The heading and label sizes follow it until you set them." },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "separator", label: "Between them", type: "segmented", options: [["arrow", "Arrow"], ["vs", "vs"], ["line", "Line"], ["none", "Nothing"]] },
       { section: "Style", key: "valueFont", label: "Value typeface", type: "segmented", options: [["serif", "Mackinac"], ["sans", "Helvetica"]] },
@@ -2797,6 +2822,7 @@ const TEMPLATES = {
       { section: "Style", key: "headingColor", label: "Heading colour", type: "swatch", showIf: (s) => s.headingOn },
       { section: "Style", key: "accentItalic", label: "Highlighted words in italic", type: "switch", showIf: (s) => s.headingOn },
     ],
+    linkedSizes: { headingSize: (s) => Math.max(s.size * 0.55, 30), labelSize: (s) => Math.max(s.size * 0.2, 22) },
     inFrames: (s, M) => comparePlan(s, M).inF,
     Component: CompareTemplate,
   },
@@ -2821,7 +2847,8 @@ const TEMPLATES = {
       { section: "Content", key: "values", label: "Values on the bars", type: "segmented", options: [["all", "All"], ["highlight", "Highlighted"], ["none", "None"]] },
       { section: "Layout", key: "orientation", label: "Direction", type: "segmented", options: [["auto", "Auto"], ["columns", "Columns"], ["bars", "Bars"]], hint: "Auto uses columns in 16:9 and horizontal bars in 9:16." },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 18, max: 64, step: 1, unit: "px" },
+      { section: "Layout", key: "headingSize", label: "Heading size", type: "slider", min: 24, max: 200, step: 1, unit: "px", showIf: (s) => s.headingOn },
+      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 18, max: 64, step: 1, unit: "px", hint: "The heading size follows it until you set it." },
       { section: "Layout", key: "chartWidth", label: "Chart width", type: "slider", min: 30, max: 100, step: 1, unit: "%" },
       { section: "Layout", key: "chartHeight", label: "Chart height", type: "slider", min: 200, max: 900, step: 10, unit: "px" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
@@ -2834,6 +2861,7 @@ const TEMPLATES = {
       { section: "Style", key: "headingColor", label: "Heading colour", type: "swatch", showIf: (s) => s.headingOn },
       { section: "Style", key: "accentItalic", label: "Highlighted words in italic", type: "switch", showIf: (s) => s.headingOn },
     ],
+    linkedSizes: { headingSize: (s) => s.size * 1.7 },
     inFrames: (s, M) => barsPlan(s, M).inF,
     Component: BarsTemplate,
   },
@@ -2858,8 +2886,10 @@ const TEMPLATES = {
       { section: "Content", key: "subtitle", label: "Subtitle text", type: "text", max: 90, showIf: (s) => s.subtitleOn },
       { section: "Layout", key: "layout", label: "Layout", type: "segmented", options: [["auto", "Auto"], ["side", "Side by side"], ["stacked", "Stacked"]], hint: "Auto puts the number beside the title in 16:9 and above it in 9:16." },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Title size", type: "slider", min: 40, max: 200, step: 1, unit: "px" },
       { section: "Layout", key: "numberSize", label: "Number size", type: "slider", min: 80, max: 480, step: 2, unit: "px" },
+      { section: "Layout", key: "eyebrowSize", label: "Eyebrow size", type: "slider", min: 12, max: 100, step: 1, unit: "px", showIf: (s) => s.eyebrowOn },
+      { section: "Layout", key: "size", label: "Title size", type: "slider", min: 40, max: 200, step: 1, unit: "px", hint: "The eyebrow and subtitle sizes follow it until you set them." },
+      { section: "Layout", key: "subSize", label: "Subtitle size", type: "slider", min: 14, max: 120, step: 1, unit: "px", showIf: (s) => s.subtitleOn },
       { section: "Layout", key: "maxWidth", label: "Max width", type: "slider", min: 40, max: 100, step: 1, unit: "%" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "numberColor", label: "Number colour", type: "swatch" },
@@ -2875,6 +2905,7 @@ const TEMPLATES = {
       { section: "Animation", key: "numberStyle", label: "Number entrance", type: "segmented", options: [["rise", "Rise"], ["roll", "Roll"]] },
       { section: "Animation", key: "entrance", label: "Title entrance", type: "segmented", options: [["words", "Words rise"], ["lines", "Lines rise"], ["fade", "Fade up"]] },
     ],
+    linkedSizes: { eyebrowSize: (s) => Math.max(s.size * 0.27, 22), subSize: (s) => Math.max(s.size * 0.34, 22) },
     inFrames: (s, M) => chapterPlan(s, M).inF,
     Component: ChapterTemplate,
   },
@@ -2931,7 +2962,8 @@ const TEMPLATES = {
       { section: "Content", key: "marker", label: "Marker", type: "select", options: [["none", "None"], ["flag", "Flag"], ["pulse", "Live dot (pulses)"], ["square", "Square"], ["diamond", "Diamond"], ["circle", "Circle"]] },
       { section: "Content", key: "flagCode", label: "Flag", type: "select", options: FLAG_OPTIONS, wide: true, showIf: (s) => s.marker === "flag" },
       { section: "Layout", key: "corner", label: "Corner", type: "position", allowed: ["tl", "tc", "tr", "bl", "bc", "br"] },
-      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 18, max: 80, step: 1, unit: "px" },
+      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 18, max: 80, step: 1, unit: "px", hint: "The second line size follows it until you set it." },
+      { section: "Layout", key: "subSize", label: "Second line size", type: "slider", min: 10, max: 70, step: 1, unit: "px", showIf: (s) => s.subOn },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 2, max: 15, step: 0.5, unit: "%" },
       { section: "Style", key: "style", label: "Tag style", type: "segmented", options: [["pill", "Pill"], ["bar", "Bar"], ["plain", "Plain"]] },
       { section: "Style", key: "bgColor", label: "Pill colour", type: "swatch", showIf: (s) => s.style === "pill" },
@@ -2941,6 +2973,7 @@ const TEMPLATES = {
       { section: "Style", key: "font", label: "Typeface", type: "segmented", options: [["sans", "Helvetica"], ["serif", "Mackinac"]] },
       { section: "Style", key: "weight", label: "Weight", type: "select", options: WEIGHTS_ANY },
     ],
+    linkedSizes: { subSize: (s) => s.size * 0.72 },
     inFrames: (s, M) => tagPlan(s, M).inF,
     Component: TagTemplate,
   },
@@ -3005,7 +3038,8 @@ const TEMPLATES = {
       { section: "Content", key: "endLabels", label: "Labels at the line ends", type: "segmented", options: [["name", "Name"], ["value", "Value"], ["both", "Both"], ["none", "None"]] },
       { section: "Content", key: "legend", label: "Legend", type: "switch", hint: "Shown above the chart when there are two or more lines." },
       { section: "Layout", key: "position", label: "Position", type: "position" },
-      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 18, max: 60, step: 1, unit: "px" },
+      { section: "Layout", key: "headingSize", label: "Heading size", type: "slider", min: 24, max: 200, step: 1, unit: "px", showIf: (s) => s.headingOn },
+      { section: "Layout", key: "size", label: "Text size", type: "slider", min: 18, max: 60, step: 1, unit: "px", hint: "The heading size follows it until you set it." },
       { section: "Layout", key: "chartWidth", label: "Chart width", type: "slider", min: 40, max: 100, step: 1, unit: "%" },
       { section: "Layout", key: "chartHeight", label: "Chart height", type: "slider", min: 200, max: 800, step: 10, unit: "px" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
@@ -3019,6 +3053,7 @@ const TEMPLATES = {
       { section: "Style", key: "accentItalic", label: "Highlighted words in italic", type: "switch", showIf: (s) => s.headingOn },
       { section: "Animation", key: "drawOrder", label: "Lines draw", type: "segmented", options: [["together", "Together"], ["sequence", "One after another"]] },
     ],
+    linkedSizes: { headingSize: (s) => s.size * 1.6 },
     inFrames: (s, M) => linesPlan(s, M).inF,
     Component: LinesTemplate,
   },
@@ -3046,9 +3081,10 @@ function StudioGraphic({s, f, w, h, t}) {
   const k = t.M.k, end = exitAt(s,f,t);
   const reveal = (delay, duration=20, ease=EASE_OUT) => prog(f, delay*k, duration*k, ease);
   const a = reveal(0), b = reveal(6), accent = hex(s.accentColor);
-  const fs = s.size * Math.min(1,w/1500);
+  const scale = Math.min(1,w/1500), fs = s.size * scale;
   const label = {fontFamily:FONT.sans, fontSize:".21em", fontWeight:500, letterSpacing:".21em", textTransform:"uppercase"};
   const detail = {fontFamily:FONT.sans, fontSize:".265em", fontWeight:400, lineHeight:1.3,letterSpacing:".01em"};
+  const px = (key) => s[key] * scale; /* eyebrow, subtitle and label sizes, set on their own */
   const align = ITEMS[s.position[1]];
   const stack = {display:"flex",flexDirection:"column",alignItems:align};
   const lift = (p) => ({opacity:p,transform:`translateY(${(1-p)*.65}em)`});
@@ -3058,12 +3094,12 @@ function StudioGraphic({s, f, w, h, t}) {
   if(s.kind==="cinema"){
     const words=s.headline.trim().split(/\s+/);
     body=html`<div style=${{...stack,gap:".18em"}}>
-      ${s.overOn && html`<span style=${{...label,...lift(a),fontWeight:600,color:accent}}>${s.over}</span>`}
+      ${s.overOn && html`<span style=${{...label,fontSize:px("overSize"),...lift(a),fontWeight:600,color:accent}}>${s.over}</span>`}
       <div style=${{...title,textWrap:"balance"}}>${words.map((word,i)=>{
         const p = reveal(3+10*i/words.length,21);
         return html`<${Fragment} key=${i}>${i?" ":""}<span style=${{display:"inline-block",maxWidth:"100%",...lift(p),fontStyle:s.italic && i===words.length-1?"italic":"normal"}}>${word}</span></${Fragment}>`;
       })}</div>
-      ${s.detailOn && html`<span style=${{...detail,...lift(reveal(16)),letterSpacing:".035em"}}>${s.detail}</span>`}
+      ${s.detailOn && html`<span style=${{...detail,fontSize:px("detailSize"),...lift(reveal(16)),letterSpacing:".035em"}}>${s.detail}</span>`}
     </div>`;
   } else if(s.kind==="ring"){
     const v=clamp(Number(s.value)||0,0,100)*count;
@@ -3073,7 +3109,7 @@ function StudioGraphic({s, f, w, h, t}) {
           <circle cx="160" cy="160" r="148" stroke="currentColor" opacity=".2" strokeWidth="15" fill="none"/>
           <circle cx="160" cy="160" r="148" stroke=${accent} strokeWidth="15" strokeLinecap="round" fill="none" strokeDasharray=${`${v*2*Math.PI*1.48} 1000`} opacity=${v?1:0}/>
         </svg><span style=${{...title,fontVariantNumeric:"tabular-nums"}}>${Math.round(v)}<small style=${{fontSize:".6em"}}>%</small></span>
-      </div><span style=${{...detail,...lift(c),fontSize:".38em"}}>${s.headline}</span></div>`;
+      </div><span style=${{...detail,...lift(b),fontSize:px("labelSize")}}>${s.headline}</span></div>`;
   } else if(s.kind==="callout"){
     const {dx,dy,x,y,path,length} = calloutGeometry(s);
     const radius = s.lineLength + 5, pixels = fs / 100;
@@ -3090,15 +3126,15 @@ function StudioGraphic({s, f, w, h, t}) {
       <div style=${{position:"absolute",left:(x+dx*20)*pixels,top:(y+(dx?0:dy*20))*pixels,
         width:"max-content",maxWidth:w*.55,textAlign,opacity:labelP,
         transform:`translate(${(dx-1)*50}%, ${dx?-50:(dy-1)*50}%) translateY(${(1-labelP)*.28}em)`}}>
-        <div style=${title}>${s.headline}</div><div style=${{...detail,fontSize:".5em"}}>${s.detail}</div>
+        <div style=${title}>${s.headline}</div><div style=${{...detail,fontSize:px("detailSize")}}>${s.detail}</div>
       </div></div>`;
   } else if(s.kind==="type"){
     const letters=Array.from(s.headline), n=Math.floor(letters.length*reveal(0,30,Easing.linear));
     body=html`<div style=${{...stack,gap:".18em"}}><span style=${title}>${letters.slice(0,n).join("")}<i style=${{display:"inline-block",height:".92em",verticalAlign:"-.08em",background:accent,width:".055em",opacity:n<letters.length||f%24<12?1:0}}/><span style=${{opacity:0}}>${letters.slice(n).join("")}</span></span>
-    <span style=${{...detail,...lift(reveal(22,14))}}>${s.detail}</span></div>`;
+    <span style=${{...detail,fontSize:px("detailSize"),...lift(reveal(22,14))}}>${s.detail}</span></div>`;
   } else {
     const secs=Math.max(0,Math.ceil(s.seconds-f/FPS));
-    body=html`<div style=${{...stack,gap:".25em"}}><div style=${{...label,...lift(a)}}>${s.headline}</div>
+    body=html`<div style=${{...stack,gap:".25em"}}><div style=${{...label,fontSize:px("labelSize"),...lift(a)}}>${s.headline}</div>
       <div style=${{...title,fontVariantNumeric:"tabular-nums",...lift(b)}}>${String(Math.floor(secs/60)).padStart(2,"0")}:${String(secs%60).padStart(2,"0")}</div>
       <div style=${{height:".04em",width:"100%",background:accent,transformOrigin:"left",transform:`scaleX(${a*Math.max(0,1-f/(FPS*s.seconds))})`}}/></div>`;
   }
@@ -3107,8 +3143,24 @@ function StudioGraphic({s, f, w, h, t}) {
   </${Frame}>`;
 }
 
+/* Sizes the smaller text had as a share of the main size, before each got its own slider. */
+const STUDIO_LINKS={
+  cinema:{overSize:s=>s.size*.21,detailSize:s=>s.size*.265},
+  ring:{labelSize:s=>s.size*.38},
+  callout:{detailSize:s=>s.size*.5},
+  type:{detailSize:s=>s.size*.265},
+  clock:{labelSize:s=>s.size*.21}
+};
+const SIZE_LABELS={cinema:"Title size",ring:"Ring size",callout:"Title size",type:"Title size",clock:"Timer size"};
+const SIZE_HINTS={
+  cinema:"The eyebrow and subtitle sizes follow it until you set them.",
+  ring:"The label size follows it until you set it.",
+  callout:"The subtitle size follows it until you set it.",
+  type:"The subtitle size follows it until you set it.",
+  clock:"The label size follows it until you set it."
+};
 function studioTemplate(id,name,desc,headline,detail,size,position,options={}){
-  const cinema=id==="cinema";
+  const cinema=id==="cinema", linked=STUDIO_LINKS[id];
   const text=(key,label,max=60)=>({section:"Content",key,label,max,type:"text"});
   const toggle=(key,label)=>({section:"Content",key,label,type:"switch"});
   const controls=[
@@ -3129,10 +3181,13 @@ function studioTemplate(id,name,desc,headline,detail,size,position,options={}){
     {section:"Style",key:"ink",label:"Text colour",type:"swatch"},
     {section:"Style",key:"accentColor",label:cinema?"Eyebrow colour":"Accent colour",type:"swatch",showIf:s=>!cinema||s.overOn},
     {section:"Layout",key:"position",label:"Position",type:"position"},
-    {section:"Layout",key:"size",label:"Size",type:"slider",min:32,max:240,step:1,unit:"px"},
+    ...(cinema?[{section:"Layout",key:"overSize",label:"Eyebrow size",type:"slider",min:6,max:100,step:1,unit:"px",showIf:s=>s.overOn}]:[]),
+    {section:"Layout",key:"size",label:SIZE_LABELS[id],type:"slider",min:32,max:240,step:1,unit:"px",hint:linked?SIZE_HINTS[id]:undefined},
+    ...(detail?[{section:"Layout",key:"detailSize",label:"Subtitle size",type:"slider",min:8,max:120,step:1,unit:"px",showIf:s=>!cinema||s.detailOn}]:[]),
+    ...(id==="ring"||id==="clock"?[{section:"Layout",key:"labelSize",label:"Label size",type:"slider",min:6,max:120,step:1,unit:"px"}]:[]),
     {section:"Layout",key:"margin",label:"Edge margin",type:"slider",min:2,max:20,step:.5,unit:"%"}
   ];
-  return {id,name,desc,mainText:s=>s.headline,controls,
+  return {id,name,desc,mainText:s=>s.headline,controls,linkedSizes:linked,
     defaults:{kind:id,headline,detail,size,position,margin:7,face:"serif",weight:"700",accentColor:"magenta",ink:"white",hold:4,outSec:.8,...options},
     inFrames:(s,M)=>Math.ceil(36*M.k), Component:StudioGraphic};
 }
@@ -3394,6 +3449,9 @@ const TEMPLATE_GROUPS = [
 ];
 const settingsFor = (tid, stored) => {
   const s = { ...SHARED_DEFAULTS, ...TEMPLATES[tid].defaults, ...(stored || {}) };
+  /* Eyebrow, subtitle and other secondary sizes keep their old proportion to the main size until they're
+     set on their own, so earlier settings and presets look the same. Later links can read earlier ones. */
+  for (const [k, fn] of Object.entries(TEMPLATES[tid].linkedSizes || {})) if (stored?.[k] == null) s[k] = fn(s);
   if (s.entrance === "cascade") s.entrance = "wordsFade"; // Older saved settings and presets
   if (!RATIOS[s.ratio]) s.ratio = "16:9"; /* settings or presets saved with a ratio that's since been removed */
   if(!["colour","pattern","transparent"].includes(s.background)&&!(s.background==="image"&&photos.has(s.photo)))s.background="transparent";
