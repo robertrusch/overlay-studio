@@ -1,65 +1,59 @@
-# Overlay Studio (hosted copy)
+# Overlay Studio
 
-**Live at https://robertrusch.github.io/overlay-studio/**
+A local-first editor for titles, name badges, statistics and maps. All 26 templates support 16:9 and 9:16 at 25 fps. Each clip can be up to 10 seconds.
 
-- It's published by GitHub Pages from the `main` branch of the public repo
-  [robertrusch/overlay-studio](https://github.com/robertrusch/overlay-studio).
-- It started as a claude.ai artifact (since deleted) and now runs as a normal web page,
-  so the **Export transparent .mov** button can save the file straight from the browser.
+## Open the editor
 
-The export is Apple ProRes 4444 with transparency, 25 fps, made in your browser:
+On a Mac with Python 3, double-click **Open Overlay Studio.command** in this folder. If the previous version is already running on port 8417, quit its server first or use a different port.
 
-1. FFmpeg (bundled in `vendor/ffmpeg`) encodes the frames.
-2. The app then rewrites each frame the way Apple's own encoder writes it.
-   FFmpeg's version marks the alpha in a way Apple's decoder ignores, so Premiere
-   and CapCut on a Mac would otherwise show a solid background.
+On any platform, run the following in this folder and open [localhost:8418](http://localhost:8418) in a current Chromium browser.
 
-The first export loads the encoder (about 30 MB). After that, exports start straight away.
+```sh
+python3 -m http.server 8418 --bind 127.0.0.1
+```
 
-## Open it on this Mac instead
+Opening the HTML file directly will prevent the browser from loading modules. All runtime libraries, the world map, preview landscape and encoder are included.
 
-Double-click **Open Overlay Studio.command**. It starts a small web server, visible
-to this Mac only, and opens this folder's copy of the app in your browser.
+## Make a clip
 
-- If macOS asks whether to open it, choose Open.
-- The server keeps running in the background until you log out or restart.
+1. Mackinac Book, Medium, Bold and Extra Bold are bundled in WOFF2 format with matching italics. No Mackinac installation is needed. Helvetica Neue uses the copy on your device, with the existing sans-serif fallbacks if it is unavailable. Click the font indicator to check both families. Inter is for editor controls.
+2. Hover over a template to sample its animation, or select it to play it on the stage. Star templates you use often. The two interactive maps preview on selection.
+3. Use **Backdrop** to check positioning over an image or muted video on your computer. Local media stays in the page and is cleared when you reload. The preview landscape is an AI-generated still.
+4. Drag the overlay on the preview to position it. Double-click to reset the offset. Use **Layout** for fine adjustments. In Callout, choose one of eight directions under Content, then set line length and the diagonal style. Map templates use their own geographic controls.
+5. Try **Motion** to add movement to the entrance, change the exit, or adjust count easing on numeric templates. Drag the boundaries on the timeline to set In, Hold and Out. Times in the player are minutes, seconds and frames. Use Space to play and pause or the arrow keys to step when the page has focus. Use Ctrl or Command + Z to undo an edit and add Shift to redo.
+6. **Presets** saves the current template settings. Saved settings and presets use the original local storage keys. They are specific to each browser profile and site address, including the port.
+7. Leave the export background on **Transparent** for overlays. Use the background menu above the frame to include a solid colour, one of five brand patterns or an uploaded image in PNG and video. Safe guides stay outside the export.
 
-An internet connection is still needed: React and Remotion load from cdn.jsdelivr.net.
+## Stills and backgrounds
 
-## Hosting notes
+Select **Background** above the canvas (initially **Transparent**) and choose **Upload image**. Adjust Fill or Fit, zoom, position and darkness. Fit uses Deep Forest for any uncovered area. **Backdrop** below the frame remains preview-only. To use a local preview image in a finished design, open Backdrop again and choose **Include image in export**. Photos are per template and session. Upload again after a reload or when opening a saved preset.
 
-The folder is a plain static site that needs https and no server code:
+Pause on the frame you want or click the Hold section. Use the arrow beside Export and choose **Current frame · PNG**.
 
-- `index.html`
-- `maps/world-detail.svg`
-- `vendor/ffmpeg/…`
+## Pattern sweep
 
-What to know when hosting it:
+The five supplied SVGs are in the patterns folder. The editor uses their original paths, repeats and 45-degree rotation. Pick the colour, scale and sweep direction under Content and adjust the stagger and timing in Motion. For compositing in a video editor leave Background set to Transparent.
 
-- **The encoder is split into four parts.** The 31 MB `ffmpeg-core.wasm` is stored as
-  `ffmpeg-core.wasm.part1`–`part4`, each about 8 MB, so it can be uploaded through
-  GitHub's website (25 MB limit per file). The page joins the parts before loading.
-- **Search engines are told not to index the page** (`noindex`). Anyone who has the
-  link can still use it.
-- **It must be served over http(s).** Opening `index.html` by double-clicking it (a
-  `file://` address) does not work, because the map and the encoder can't load.
+- **Transparent overlay** fades in the coloured shapes. Adjust opacity to keep the footage visible.
+- **Faded edge** leaves one side clear. The arrow points towards the clear side. Try it on a still image or export the texture alone.
+- **Full-colour transition** reaches the original two-tone pattern at full coverage. Put a cut anywhere inside Hold, then let the pattern sweep away.
+- To put a fixed pattern behind text, choose any text template and select a brand pattern from the background menu.
 
-## Updating
+## Export
 
-`index.html` in this folder is the app's source: the whole app is in that one file.
+- **MOV** uses the original FFmpeg encoder and Apple-compatible ProRes 4444 alpha rewrite. The first export loads about 30 MB of encoder data.
+- **WebM** uses VP9. Support for transparency depends on the editing software.
+- **Current frame** exports a full-resolution PNG at the current playhead position.
 
-This folder is a git clone of the repo. Claude pushes to it with a deploy key that
-works for this one repo only:
+## Hosting and maintenance
 
-- The key is `~/.ssh/overlay-studio-deploy` on this Mac.
-- On GitHub it's listed under the repo's Settings › Deploy keys as "This Mac (Claude Code)".
-- Commits use your GitHub noreply address, so your email stays out of the history.
+Serve index.html, studio.css, mark.svg, fjord.webp, warehouse.webp, fonts/, maps/ and vendor/ together over HTTPS or localhost. Preserve filenames including the four split FFmpeg WASM parts. The original GitHub Pages site publishes from main. Hosting a new copy at another address gives it separate browser storage.
 
-To change the app:
+The editor and templates live in index.html. The interface theme is in studio.css. Browser dependencies are bundled in vendor/studio. To refresh these bundles with npm installed, run `sh tools/rebuild.sh`. Third-party notices are included in vendor/studio. See the [Remotion licence](vendor/studio/Remotion-LICENSE.md) for company eligibility. Source for Mediabunny and the optional encoder modules is available from [Mediabunny 1.64.0](https://github.com/Vanilagy/mediabunny/tree/v1.64.0).
 
-1. Ask Claude for the change.
-2. Claude edits `index.html`, tests it locally, commits and pushes.
+## Fulfilment collection
 
-GitHub Pages republishes the site about a minute later.
+Choose **Fulfilment** in the category menu to find Pattern sweep, Process steps, Changing word and Warehouse boundary. Sample locations, figures, labels and the AI-generated warehouse backdrop are illustrative.
 
-To take Claude's access away, delete the deploy key on GitHub.
+- **Warehouse boundary** lets you load a reference image or video, then draw corners on the preview. Click the first point or Done to close. Edit points to adjust the shape. The outline uses fixed screen coordinates and does not track a moving building. Load the reference again after reopening a preset. Set the aspect ratio before tracing.
+- **Changing word** accepts up to eight replacements, one per line. Adjust the interval in Motion. Portrait stacks the text.

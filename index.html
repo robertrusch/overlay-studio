@@ -5,16 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Overlay Studio</title>
+<link rel="icon" href="mark.svg">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
 <meta name="claude:viewport-fit-sides" content="cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="preload" href="vendor/studio/inter.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* Layout: top bar; templates + presets rail left; live stage with transport centre; settings inspector + export right. Light only, by request. */
+/* Layout: top bar; templates + presets rail left; live stage with transport centre; settings inspector + export right. Studio theme overrides follow the base controls. */
 :root {
   --app: #f3f4f2;
   --panel: #ffffff;
@@ -116,7 +115,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tc { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 112px; }
 .tc b { color: var(--text); font-weight: 500; }
 .transport-row .spacer { flex: 1; }
-/* timeline: fixed 0–10 s scale, so dragging a phase end never rescales the bar under the pointer */
+/* Timeline holds its scale during a drag. */
 .timeline { user-select: none; -webkit-user-select: none; padding-top: 4px; }
 .tl-track { position: relative; height: 28px; border-radius: 6px; background: var(--soft); cursor: pointer; touch-action: none; }
 .tl-track::before { content: ""; position: absolute; inset: 0; border-radius: 6px; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--line) calc(10% - 1px) 10%); pointer-events: none; }
@@ -320,7 +319,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   *, *::before, *::after { transition: none !important; }
 }
 </style>
-
+<link rel="stylesheet" href="studio.css">
 <div id="app"><div class="boot">Loading Overlay Studio…</div></div>
 
 <script>
@@ -434,14 +433,7 @@ print("done \(out.path)")
 </script>
 
 <script type="module">
-import React from "https://cdn.jsdelivr.net/npm/react@19.3.1/+esm";
-import { createRoot } from "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/client/+esm";
-import htm from "https://cdn.jsdelivr.net/npm/htm@3.1.1/+esm";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, Easing, spring, Img, useDelayRender } from "https://cdn.jsdelivr.net/npm/remotion@4.0.542/+esm";
-import { Player } from "https://cdn.jsdelivr.net/npm/@remotion/player@4.0.542/+esm";
-
-const WEB_RENDERER = "https://cdn.jsdelivr.net/npm/@remotion/web-renderer@4.0.542/+esm";
-
+import { React,createRoot,htm,AbsoluteFill,useCurrentFrame,useVideoConfig,interpolate,Easing,spring,Img,useDelayRender,Player,renderer } from "./vendor/studio/engine.js";
 const { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, Fragment } = React;
 const html = htm.bind(React.createElement);
 window.__overlayStudioBooted = true;
@@ -463,7 +455,7 @@ const SWATCHES = [
 const hex = (id) => (SWATCHES.find((s) => s.id === id) || SWATCHES[0]).hex;
 const swatchName = (id) => (SWATCHES.find((s) => s.id === id) || SWATCHES[0]).name;
 const FONT = {
-  serif: '"P22 Mackinac Pro", "p22-mackinac-pro", Georgia, "Times New Roman", serif',
+  serif: '"Studio Mackinac", "P22 Mackinac Pro", "p22-mackinac-pro", Georgia, "Times New Roman", serif',
   sans: '"Helvetica Neue", Helvetica, Arial, sans-serif',
 };
 
@@ -474,6 +466,7 @@ const FONT = {
 const EASE_OUT = Easing.bezier(0.16, 1, 0.3, 1);
 const EASE_IN = Easing.bezier(0.7, 0, 0.84, 0);
 const EASE_COUNT = Easing.bezier(0.22, 1, 0.36, 1);
+const countEase = s => s.countCurve==="smooth" ? GAUGE_EASE : s.countCurve==="linear" ? Easing.linear : EASE_COUNT;
 const SPEEDS = { calm: 1.35, normal: 1, snappy: 0.72 }; /* only to read settings saved before In / Out became adjustable */
 const PACE = { min: 0.4, max: 2.5 };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -603,7 +596,7 @@ function TitleTemplate({ s, f, w, h, t }) {
     }
     const fadeUp = (p) => ({ opacity: p * (1 - o1), transform: `translateY(${(1 - p) * 0.35 - o1 * 0.2}em)` });
     if (s.entrance === "wordsFade") {
-      return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<span style=${{ display: "inline-block", ...fadeUp(prog(f, P.starts[li][j], M.enter)) }}>${segs.map((g, k) =>
+      return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<span style=${{ display: "inline-block", ...fadeUp(prog(f,P.starts[li][j],M.enter)) }}>${segs.map((g, k) =>
         html`<span key=${k} style=${g.a ? accentStyle : null}>${g.t}</span>`)}</span></${Fragment}>`)}</div>`;
     }
     const p = prog(f, P.starts[li][0], M.enter);
@@ -664,7 +657,7 @@ function BadgeTemplate({ s, f, w, h, t }) {
   if (s.style === "bar") {
     const pBar = prog(f, 0, M.enter);
     const thick = Math.max(4 * u, fs * 0.08);
-    const axis = center ? "y" : "x";
+    const axis = center || s.badgeRise ? "y" : "x";
     const dir = right ? -1 : 1;
     body = html`<div style=${{ display: "flex", flexDirection: center ? "column" : right ? "row-reverse" : "row", alignItems: center ? "center" : "stretch", gap: fs * 0.34 }}>
       <div style=${center
@@ -734,7 +727,7 @@ function NumberTemplate({ s, f, w, h, t }) {
     const pStatic = prog(f, P.countStart, M.enter);
     chars = P.final.split("").map((ch, i) => {
       if (/\d/.test(ch)) {
-        const k = prog(f, P.countStart + di++ * P.rollStagger, P.countF, EASE_COUNT);
+        const k = prog(f, P.countStart + di++ * P.rollStagger, P.countF, countEase(s));
         const steps = (10 + Number(ch)) * k;
         /* The invisible digit sizes the column to the final glyph, so the settled number spaces like normal text. */
         return html`<span key=${i} style=${{ ...lineBox, position: "relative", overflow: "hidden" }}>
@@ -747,7 +740,7 @@ function NumberTemplate({ s, f, w, h, t }) {
     });
   } else {
     const from = s.countFromOn ? Number(s.countFrom) || 0 : 0;
-    const k = prog(f, P.countStart, P.countF, EASE_COUNT);
+    const k = prog(f, P.countStart, P.countF, countEase(s));
     chars = html`<span style=${lineBox}>${fmtNum(from + (P.value - from) * k, P.decimals, s.separator)}</span>`;
   }
 
@@ -801,7 +794,7 @@ function HighlightText({ L, entrance, f, M, o, accentStyle }) {
   const fadeUp = (p) => ({ opacity: p * (1 - o), transform: `translateY(${(1 - p) * 0.35 - o * 0.2}em)` });
   return L.lines.map((line, li) => {
     if (entrance === "wordsFade") {
-      return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<span style=${{ display: "inline-block", ...fadeUp(prog(f, L.starts[li][j], M.enter)) }}>${segsOf(segs)}</span></${Fragment}>`)}</div>`;
+      return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<span style=${{ display: "inline-block", ...fadeUp(prog(f,L.starts[li][j],M.enter)) }}>${segsOf(segs)}</span></${Fragment}>`)}</div>`;
     }
     if (entrance === "words") {
       return html`<div key=${li}>${line.map((segs, j) => html`<${Fragment} key=${j}>${j ? " " : ""}<${Rise} p=${prog(f, L.starts[li][j], M.enter)} o=${o}>${segsOf(segs)}</${Rise}></${Fragment}>`)}</div>`;
@@ -875,7 +868,7 @@ function GaugeTemplate({ s, f, w, h, t }) {
   let lineLen = lerp(fullLen * prog(f, 0, P.lineDur, EASE_OUT), dl, prog(f, P.shrinkStart, P.shrinkDur, GAUGE_EASE));
   lineLen = lerp(lineLen, 0, oGone);
 
-  const k = prog(f, P.countStart, P.countF, EASE_COUNT);
+  const k = prog(f, P.countStart, P.countF, countEase(s));
   const cur = P.value * k;
   const spread = k * R * (1 - oClose);
   const dashHex = hex(s.dashColor), gaugeHex = hex(s.gaugeColor);
@@ -888,7 +881,7 @@ function GaugeTemplate({ s, f, w, h, t }) {
     const need = (q * P.max) / P.value;
     if (need >= 1) return 0;
     let lo = 0, hi = 1;
-    if (need > 0) for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (EASE_COUNT(mid) < need) lo = mid; else hi = mid; }
+    if (need > 0) for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (countEase(s)(mid) < need) lo = mid; else hi = mid; }
     return prog(f, P.countStart + hi * P.countF, 5) * (1 - oClose);
   };
 
@@ -1067,14 +1060,26 @@ function statsPlan(s, M) {
   return { stats, countF, rollStagger, inF };
 }
 
-function StatValue({ st, mode, f, M, countF, rollStagger, o, affix }) {
+// Hold each decimal place in a fixed slot, including in fonts with proportional numerals.
+function CountDigits({st,value}) {
+  const target = fmtNum(st.value,st.decimals,st.sep);
+  const current = fmtNum(value,st.decimals,st.sep).padStart(target.length," ");
+  return html`<span style=${{display:"inline-flex",fontVariantNumeric:"tabular-nums"}}>
+    ${Array.from(target,(ch,i)=>html`<span key=${i} style=${{
+      display:"inline-block",textAlign:"center",width:/\d/.test(ch)?"1ch":undefined,
+      opacity:current[i]===" "?0:1
+    }}>${current[i]===" "?ch:current[i]}</span>`)}
+  </span>`;
+}
+
+function StatValue({ ease, st, mode, f, M, countF, rollStagger, o, affix }) {
   const lineBox = { display: "inline-block", height: "1.1em", lineHeight: "1.1em", verticalAlign: "top" };
   if (mode === "roll" && st.value !== null) {
     let di = 0;
     const pStatic = prog(f, st.countStart, M.enter);
     const chars = fmtNum(st.value, st.decimals, st.sep).split("").map((ch, i) => {
       if (!/\d/.test(ch)) return html`<span key=${i} style=${{ ...lineBox, opacity: pStatic }}>${ch}</span>`;
-      const k = prog(f, st.countStart + di++ * rollStagger, countF, EASE_COUNT);
+      const k = prog(f, st.countStart + di++ * rollStagger, countF, ease);
       const steps = (10 + Number(ch)) * k;
       return html`<span key=${i} style=${{ ...lineBox, position: "relative", overflow: "hidden" }}>
         <span style=${{ opacity: 0 }}>${ch}</span>
@@ -1090,8 +1095,8 @@ function StatValue({ st, mode, f, M, countF, rollStagger, o, affix }) {
   let body;
   if (st.value === null) body = html`<span style=${lineBox}>${st.text}</span>`;
   else {
-    const v = mode === "count" ? st.value * prog(f, st.countStart, countF, EASE_COUNT) : st.value;
-    body = html`${st.prefix && html`<span style=${{ ...lineBox, ...affix }}>${st.prefix}</span>`}<span style=${lineBox}>${fmtNum(v, st.decimals, st.sep)}</span>${st.suffix && html`<span style=${{ ...lineBox, ...affix }}>${st.suffix}</span>`}`;
+    const v = mode === "count" ? st.value * prog(f, st.countStart, countF, ease) : st.value;
+    body = html`${st.prefix && html`<span style=${{ ...lineBox, ...affix }}>${st.prefix}</span>`}<span style=${lineBox}>${mode==="count"?html`<${CountDigits} st=${st} value=${v}/>`:fmtNum(v, st.decimals, st.sep)}</span>${st.suffix && html`<span style=${{ ...lineBox, ...affix }}>${st.suffix}</span>`}`;
   }
   return html`<div style=${{ overflow: "hidden", padding: "0.06em 0.14em 0.12em", margin: "-0.06em -0.14em -0.12em" }}>
     <div style=${{ display: "flex", alignItems: "flex-start", whiteSpace: "nowrap", transform: `translateY(${(1 - p - o) * 112}%)` }}>${body}</div>
@@ -1110,7 +1115,7 @@ function StatsTemplate({ s, f, w, h, t }) {
     const o = exitAt(s, f, t, Math.min(i, 2));
     const pl = prog(f, st.labelStart, M.enter);
     return html`<div key=${i} style=${{ display: "flex", flexDirection: "column", alignItems: ITEMS[hx], textAlign: ALIGN[hx], minWidth: 0 }}>
-      <div style=${numStyle}><${StatValue} st=${st} mode=${s.digitStyle} f=${f} M=${M} countF=${P.countF} rollStagger=${P.rollStagger} o=${o} affix=${affix} /></div>
+      <div style=${numStyle}><${StatValue} ease=${countEase(s)} st=${st} mode=${s.digitStyle} f=${f} M=${M} countF=${P.countF} rollStagger=${P.rollStagger} o=${o} affix=${affix} /></div>
       ${st.label && html`<div style=${{ fontFamily: FONT.sans, fontWeight: 400, fontSize: labelSize, lineHeight: 1.3, color: hex(s.labelColor), marginTop: fs * 0.06, maxWidth: labelSize * 11, opacity: pl * (1 - o), transform: `translateY(${(1 - pl) * 0.5 - o * 0.3}em)` }}>${st.label}</div>`}
     </div>`;
   });
@@ -1490,9 +1495,21 @@ function StepsTemplate({ s, f, w, h, t }) {
   const trackIn = prog(f, 0, Math.round(M.enter * 0.6));
   const trackOpacity = s.track ? 0.28 * trackIn * (1 - o) : 0;
   const lineColor = hex(s.nodeColor), trackColor = hex(s.trackColor);
-  let along = 0;
-  for (let j = 0; j < n - 1; j++) along += prog(f, P.arrive[j], P.gap, SEG_EASE);
-  const frac = n > 1 ? along / (n - 1) : 0;
+  // A separate track and stroke in each gap keep even hollow nodes clear.
+  const segments = (stride) => {
+    const row=orient==="row", inset=d*.63, length=stride-2*inset;
+    if(length<=0)return null;
+    return P.steps.slice(1).map((_,i)=>{
+      const start=(i+(row ? .5 : 0))*stride+inset, cross=(d-lineW)/2;
+      const box=row?{left:start,top:cross,width:length,height:lineW}:{left:cross,top:start,width:lineW,height:length};
+      const progress=prog(f,P.arrive[i],P.gap,SEG_EASE);
+      return html`<div key=${i} style=${{position:"absolute",...box}}>
+        ${s.track&&html`<div style=${{position:"absolute",inset:0,background:trackColor,opacity:trackOpacity}}/>`}
+        <div style=${{position:"absolute",inset:0,background:lineColor,opacity:1-o,
+          transform:(row?"scaleX(":"scaleY(")+progress+")",transformOrigin:"0 0"}}/>
+      </div>`;
+    });
+  };
   const serif = s.labelFont === "serif";
   const labelStyle = { fontFamily: serif ? FONT.serif : FONT.sans, fontWeight: 500, fontSize: fs, lineHeight: 1.25, color: hex(s.labelColor) };
   const detailStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: fs * 0.62, lineHeight: 1.35, color: hex(s.labelColor), marginTop: fs * 0.18 };
@@ -1512,8 +1529,7 @@ function StepsTemplate({ s, f, w, h, t }) {
     const L = (w - 2 * padX) * (s.length / 100);
     const colW = n ? L / n : L;
     body = html`<div style=${{ position: "relative", width: L, display: "flex" }}>
-      ${n > 1 && s.track && html`<div style=${{ position: "absolute", left: colW / 2, top: d / 2 - lineW / 2, width: L - colW, height: lineW, background: trackColor, opacity: trackOpacity }}></div>`}
-      ${n > 1 && html`<div style=${{ position: "absolute", left: colW / 2, top: d / 2 - lineW / 2, width: L - colW, height: lineW, background: lineColor, transform: `scaleX(${frac})`, transformOrigin: "left center", opacity: 1 - o }}></div>`}
+      ${segments(colW)}
       ${P.steps.map((st, i) => { const { node, text } = stepParts(st, i);
         return html`<div key=${i} style=${{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
           ${node}<div style=${{ marginTop: fs * 0.55, padding: "0 0.3em", maxWidth: "100%" }}>${text}</div></div>`; })}
@@ -1521,8 +1537,7 @@ function StepsTemplate({ s, f, w, h, t }) {
   } else {
     const rowH = d + fs * (P.anyDetail ? 1.5 : 0.8);
     body = html`<div style=${{ position: "relative", display: "flex", flexDirection: "column" }}>
-      ${n > 1 && s.track && html`<div style=${{ position: "absolute", left: d / 2 - lineW / 2, top: d / 2, width: lineW, height: rowH * (n - 1), background: trackColor, opacity: trackOpacity }}></div>`}
-      ${n > 1 && html`<div style=${{ position: "absolute", left: d / 2 - lineW / 2, top: d / 2, width: lineW, height: rowH * (n - 1), background: lineColor, transform: `scaleY(${frac})`, transformOrigin: "center top", opacity: 1 - o }}></div>`}
+      ${segments(rowH)}
       ${P.steps.map((st, i) => { const { node, text } = stepParts(st, i);
         return html`<div key=${i} style=${{ height: i < n - 1 ? rowH : "auto", display: "flex", alignItems: "flex-start", gap: fs * 0.6 }}>
           ${node}<div style=${{ paddingTop: Math.max(0, (d - fs * 1.25) / 2), minWidth: 0, textAlign: "left" }}>${text}</div></div>`; })}
@@ -1593,7 +1608,7 @@ function CompareTemplate({ s, f, w, h, t }) {
     let text = raw;
     if (s.countUp) {
       const st = parseStat(raw);
-      if (st.value !== null) text = `${st.prefix}${fmtNum(st.value * prog(f, start + 2, P.countF, EASE_COUNT), st.decimals, st.sep)}${st.suffix}`;
+      if (st.value !== null) text = `${st.prefix}${fmtNum(st.value * prog(f, start + 2, P.countF, countEase(s)), st.decimals, st.sep)}${st.suffix}`;
     }
     const valueStyle = { fontFamily: s.valueFont === "sans" ? FONT.sans : FONT.serif, fontWeight: Number(s.valueWeight), fontSize: fs, lineHeight: 1.1, letterSpacing: "-0.02em", whiteSpace: "nowrap", color: hex(winner ? s.winColor : s.textColor) };
     /* Only the text dims; the strike line stays at full strength over it. */
@@ -1668,7 +1683,7 @@ function BarsTemplate({ s, f, w, h, t }) {
   const catStyle = { fontFamily: FONT.sans, fontWeight: 400, fontSize: fs * 0.9, lineHeight: 1.25, color: textColor };
   const barFill = (i) => (i === P.hi ? { background: hex(s.highlightColor) } : { background: hex(s.barColor), opacity: s.barStrength / 100 });
   const showValue = (i) => s.values === "all" || (s.values === "highlight" && i === P.hi);
-  const kOf = (i) => prog(f, P.starts[i], P.grow, EASE_COUNT);
+  const kOf = (i) => prog(f, P.starts[i], P.grow, countEase(s));
   const baseline = Math.max(2, 2 * u);
 
   let chart;
@@ -2028,11 +2043,26 @@ function PinsCanvas({ w, h, u, cam, data, s, arcs }) {
   return html`<canvas ref=${ref} width=${w} height=${h} style=${{ position: "absolute", left: 0, top: 0, width: w, height: h }}></canvas>`;
 }
 
-/* Greedy label placement: right, left, above, below — the first spot clear of other labels, pins and the frame edge. */
-function placeLabels(items, w, h, fs, r) {
+// Plan offsets from the starting camera. Consider the full push, irrespective of render order.
+function placeLabels(items, w, h, fs, r, zoomFactor) {
   const placed = [];
-  const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  const pinsBoxes = items.map((it) => ({ x: it.x - r, y: it.y - r, w: r * 2, h: r * 2 }));
+  const travel = (it) => ({dx:(it.x-w/2)*(zoomFactor-1),dy:(it.y-h/2)*(zoomFactor-1)});
+  const pinsBoxes = items.map(it=>({x:it.x-r,y:it.y-r,w:2*r,h:2*r,...travel(it)}));
+  // Rectangles translate linearly in zoom scale. A collision requires simultaneous overlap on both axes.
+  function hits(a,b) {
+    let start=0, end=1;
+    for (const [pos,size,delta] of [["x","w","dx"],["y","h","dy"]]) {
+      const speed=a[delta]-b[delta];
+      const lo=b[pos]-a[pos]-a[size], hi=b[pos]+b[size]-a[pos];
+      if (!speed) {
+        if (lo>=0 || hi<=0) return false;
+      } else {
+        start=Math.max(start,Math.min(lo/speed,hi/speed));
+        end=Math.min(end,Math.max(lo/speed,hi/speed));
+      }
+    }
+    return start<end;
+  }
   return items.map((it, i) => {
     if (!it.label) return null;
     const lw = it.label.length * fs * 0.56 + fs * 0.2, lh = fs * 1.25, gap = r + fs * 0.3;
@@ -2041,12 +2071,13 @@ function placeLabels(items, w, h, fs, r) {
       { side: "left", x: it.x - gap - lw, y: it.y - lh / 2 },
       { side: "above", x: it.x - lw / 2, y: it.y - gap - lh },
       { side: "below", x: it.x - lw / 2, y: it.y + gap },
-    ].map((c) => ({ ...c, w: lw, h: lh }));
-    const ok = (c) => c.x >= 0 && c.y >= 0 && c.x + c.w <= w && c.y + c.h <= h
-      && !placed.some((p) => p && hits(c, p)) && !pinsBoxes.some((p, j) => j !== i && hits(c, p));
-    const pick = cands.find(ok) || cands[0];
+    ].map(c=>({...c,w:lw,h:lh,...travel(it)}));
+    const inside = c => [0,1].every(t=>c.x+t*c.dx>=0 && c.x+t*c.dx+c.w<=w
+      && c.y+t*c.dy>=0 && c.y+t*c.dy+c.h<=h);
+    const clear = c => !placed.some(p=>hits(c,p)) && !pinsBoxes.some((p,j)=>j!==i && hits(c,p));
+    const pick = cands.find(c=>inside(c)&&clear(c)) || cands.find(clear) || cands.find(inside) || cands[0];
     placed.push(pick);
-    return pick;
+    return {side:pick.side,w:lw,x:pick.x-it.x,y:pick.y-it.y};
   });
 }
 
@@ -2055,14 +2086,21 @@ function PinsTemplate({ s, f, w, h, t }) {
   const M = t.M, P = pinsPlan(s, M);
   const u = Math.min(w, h) / 1080, fs = s.labelSize * u;
   const base = useMemo(() => pinsCamera(s, P.pins, w, h), [w, h, s.pins, s.region, s.zoomAdjust]);
-  const cam = { ...base, zoom: base.zoom + (s.push ? 0.22 * (f / Math.max(1, t.total)) : 0) };
-  const k = pxPerUnit(cam.zoom);
-  const screen = (p) => { const m = merc(p.lat, p.lng); return { x: w / 2 + (m.x - cam.cx) * k, y: h / 2 + (m.y - cam.cy) * k }; };
-  const pts = P.pins.map(screen);
+  const push = s.push ? .22 : 0;
+  const cam = { ...base, zoom: base.zoom + push * f / Math.max(1,t.total) };
   const r = 14 * u * (s.pinSize / 100);
   const o = exitAt(s, f, t, 0);
-  const showLabel = (i) => s.labels === "all" || (s.labels === "hub" && i === P.hubIdx);
-  const spots = placeLabels(P.pins.map((p, i) => ({ ...pts[i], label: showLabel(i) ? p.label : "" })), w, h, fs, s.pinStyle === "pin" ? r * 1.4 : r * 1.25);
+  const {anchors,spots} = useMemo(()=>{
+    const k = pxPerUnit(base.zoom);
+    const anchors = P.pins.map((p,i)=>{
+      const m=merc(p.lat,p.lng);
+      const show=s.labels==="all" || (s.labels==="hub" && i===P.hubIdx);
+      return {x:w/2+(m.x-base.cx)*k,y:h/2+(m.y-base.cy)*k,label:show?p.label:""};
+    });
+    return {anchors,spots:placeLabels(anchors,w,h,fs,r*(s.pinStyle==="pin"?1.4:1.25),2**push)};
+  },[base,s.pins,s.labels,P.hubIdx,s.pinStyle,w,h,fs,r,push]);
+  const scale=2**(cam.zoom-base.zoom);
+  const pts=anchors.map(p=>({x:w/2+(p.x-w/2)*scale,y:h/2+(p.y-h/2)*scale}));
   const arcs = P.arcsOn ? P.order.slice(1).map((idx, j) => ({
     from: merc(P.pins[P.hubIdx].lat, P.pins[P.hubIdx].lng), to: merc(P.pins[idx].lat, P.pins[idx].lng),
     p: prog(f, P.arcStart + j * P.arcGap, P.arcF, SEG_EASE),
@@ -2097,7 +2135,7 @@ function PinsTemplate({ s, f, w, h, t }) {
       const shift = spot && (spot.side === "right" ? { x: -12 * u, y: 0 } : spot.side === "left" ? { x: 12 * u, y: 0 } : spot.side === "above" ? { x: 0, y: 10 * u } : { x: 0, y: -10 * u });
       return html`<${Fragment} key=${i}>
         ${mark}
-        ${spot && html`<div style=${{ position: "absolute", left: spot.x, top: spot.y, width: spot.w, textAlign: spot.side === "left" ? "right" : spot.side === "right" ? "left" : "center", whiteSpace: "nowrap",
+        ${spot && html`<div style=${{ position: "absolute", left: x + spot.x, top: y + spot.y, width: spot.w, textAlign: spot.side === "left" ? "right" : spot.side === "right" ? "left" : "center", whiteSpace: "nowrap",
           fontFamily: s.labelFont === "serif" ? FONT.serif : FONT.sans, fontWeight: s.labelFont === "serif" ? 500 : 700, fontSize: fs, lineHeight: 1.25, color: hex(s.labelColor),
           opacity: lp, transform: `translate(${(1 - lp) * shift.x}px, ${(1 - lp) * shift.y}px)` }}>${p.label}</div>`}
       </${Fragment}>`;
@@ -2319,8 +2357,10 @@ function LinesTemplate({ s, f, w, h, t }) {
 
 /* --------------------------------------------------------------- template registry */
 
-const SHARED_DEFAULTS = { ratio: "16:9", background: "transparent", bgColor: "deep-forest", inPace: 1, hold: 3, outSec: 0.56, animateOut: true };
+const SHARED_DEFAULTS = { fit:"cover",cropX:50,cropY:50,zoom:100,dim:0,patternBg:"forest", offsetX:0, offsetY:0, countCurve:"classic", motionStyle:"native", exitStyle:"native", ratio: "16:9", background: "transparent", bgColor: "deep-forest", inPace: 1, hold: 3, outSec: 0.56, animateOut: true };
 const TIMING_CONTROLS = [
+  {key:"motionStyle",label:"Entrance movement",type:"segmented",cols:2,options:[["native","Original"],["float","Float"],["push","Push in"],["drift","Drift"]]},
+  {key:"exitStyle",label:"Exit movement",type:"segmented",cols:2,options:[["native","Original"],["fade","Dissolve"],["rise","Lift"],["pull","Pull back"]],showIf:s=>s.animateOut},
   { key: "inPhase", label: "In", type: "inPhase" },
   { key: "hold", label: "Hold", type: "slider", min: 0.2, max: 8, step: 0.04, unit: "s" },
   { key: "animateOut", label: "Animate out", type: "switch" },
@@ -2381,6 +2421,7 @@ const TEMPLATES = {
       { section: "Layout", key: "anchor", label: "Position", type: "position", allowed: ["tl", "tr", "bl", "bc", "br"] },
       { section: "Layout", key: "size", label: "Name size", type: "slider", min: 28, max: 120, step: 1, unit: "px" },
       { section: "Layout", key: "margin", label: "Edge margin", type: "slider", min: 3, max: 15, step: 0.5, unit: "%" },
+      { section:"Animation", key:"badgeRise",label:"Lift text from below",type:"switch",showIf:s=>s.style==="bar"&&s.anchor!=="bc" },
       { section: "Style", key: "style", label: "Badge style", type: "segmented", options: [["bar", "Bar"], ["panel", "Panel"], ["pill", "Pill"]] },
       { section: "Style", key: "nameFont", label: "Name typeface", type: "segmented", options: [["serif", "Mackinac"], ["sans", "Helvetica"]] },
       { section: "Style", key: "nameWeight", label: "Name weight", type: "select", options: WEIGHTS_ANY },
@@ -2395,7 +2436,7 @@ const TEMPLATES = {
 
   number: {
     id: "number", name: "Big number", desc: "Counting stat with label and source",
-    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="7" y="21" font-family="Georgia, serif" font-size="15" fill="#fff">98</text><text x="26.5" y="21" font-family="Georgia, serif" font-size="15" fill="#ec006c">%</text><rect x="7" y="24.5" width="20" height="2" rx="1" fill="#e8f0e0"/></svg>',
+    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="7" y="21" font-family="Studio Mackinac, Georgia, serif" font-size="15" fill="#fff">98</text><text x="26.5" y="21" font-family="Studio Mackinac, Georgia, serif" font-size="15" fill="#ec006c">%</text><rect x="7" y="24.5" width="20" height="2" rx="1" fill="#e8f0e0"/></svg>',
     mainText: (s) => `${s.prefix || ""}${s.value}${s.suffix || ""}`,
     defaults: {
       value: 12500, decimals: "0", prefix: "", suffix: "+", separator: true,
@@ -2432,7 +2473,7 @@ const TEMPLATES = {
   },
   gauge: {
     id: "gauge", name: "Stat gauge", desc: "Stat with a gauge of dashes that fill",
-    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="4" y="19.5" font-family="Georgia, serif" font-size="10" fill="#fff">76%</text><g stroke-width="1.2"><path d="M22 4h4M22 8h4" stroke="#fff" opacity=".6"/><path d="M22 12h4" stroke="#fff"/><path d="M22 16h4M22 20h4M22 24h4" stroke="#ec006c"/><path d="M22 28h4" stroke="#ec006c" opacity=".6"/></g><rect x="30" y="12" width="13" height="2" rx="1" fill="#e8f0e0"/><rect x="30" y="16" width="11" height="2" rx="1" fill="#e8f0e0"/><rect x="30" y="20" width="8" height="2" rx="1" fill="#ec006c"/></svg>',
+    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="4" y="19.5" font-family="Studio Mackinac, Georgia, serif" font-size="10" fill="#fff">76%</text><g stroke-width="1.2"><path d="M22 4h4M22 8h4" stroke="#fff" opacity=".6"/><path d="M22 12h4" stroke="#fff"/><path d="M22 16h4M22 20h4M22 24h4" stroke="#ec006c"/><path d="M22 28h4" stroke="#ec006c" opacity=".6"/></g><rect x="30" y="12" width="13" height="2" rx="1" fill="#e8f0e0"/><rect x="30" y="16" width="11" height="2" rx="1" fill="#e8f0e0"/><rect x="30" y="20" width="8" height="2" rx="1" fill="#ec006c"/></svg>',
     mainText: (s) => `${s.prefix || ""}${s.value}${s.suffix || ""}`,
     defaults: {
       value: 76, decimals: "0", prefix: "", suffix: "%", separator: true, gaugeMax: 100,
@@ -2481,7 +2522,7 @@ const TEMPLATES = {
 
   quote: {
     id: "quote", name: "Quote", desc: "Pull quote with name and role",
-    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="5.5" y="20" font-family="Georgia, serif" font-size="17" fill="#ec006c">“</text><rect x="16" y="9" width="25" height="3.5" rx="1" fill="#fff"/><rect x="16" y="15" width="19" height="3.5" rx="1" fill="#fff"/><rect x="16" y="22.5" width="11" height="2" rx="1" fill="#e8f0e0"/></svg>',
+    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="5.5" y="20" font-family="Studio Mackinac, Georgia, serif" font-size="17" fill="#ec006c">“</text><rect x="16" y="9" width="25" height="3.5" rx="1" fill="#fff"/><rect x="16" y="15" width="19" height="3.5" rx="1" fill="#fff"/><rect x="16" y="22.5" width="11" height="2" rx="1" fill="#e8f0e0"/></svg>',
     mainText: (s) => s.name || s.quote,
     defaults: {
       markOn: true, quote: "They had our fulfilment running in three weeks, and *next-day delivery* just works.",
@@ -2544,7 +2585,7 @@ const TEMPLATES = {
 
   stats: {
     id: "stats", name: "Stat grid", desc: "2–4 numbers counting up together",
-    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="5" y="17" font-family="Georgia, serif" font-size="9" fill="#fff">12</text><text x="19.5" y="17" font-family="Georgia, serif" font-size="9" fill="#fff">98</text><text x="34" y="17" font-family="Georgia, serif" font-size="9" fill="#fff">24</text><rect x="5" y="20.5" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="19.5" y="20.5" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="34" y="20.5" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="16.6" y="10" width=".8" height="13" fill="#ec006c"/><rect x="31.1" y="10" width=".8" height="13" fill="#ec006c"/></svg>',
+    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="5" y="17" font-family="Studio Mackinac, Georgia, serif" font-size="9" fill="#fff">12</text><text x="19.5" y="17" font-family="Studio Mackinac, Georgia, serif" font-size="9" fill="#fff">98</text><text x="34" y="17" font-family="Studio Mackinac, Georgia, serif" font-size="9" fill="#fff">24</text><rect x="5" y="20.5" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="19.5" y="20.5" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="34" y="20.5" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="16.6" y="10" width=".8" height="13" fill="#ec006c"/><rect x="31.1" y="10" width=".8" height="13" fill="#ec006c"/></svg>',
     mainText: (s) => s.l1 || "stats",
     inParam: (s) => (s.digitStyle === "none" ? null : { key: "countDuration", min: 0.5, max: 5 }),
     defaults: {
@@ -2688,7 +2729,7 @@ const TEMPLATES = {
 
   steps: {
     id: "steps", name: "Process steps", desc: "Steps joined by a line that draws across",
-    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><rect x="9" y="12.3" width="30" height="1.4" fill="#fff" opacity=".3"/><rect x="9" y="12.3" width="15" height="1.4" fill="#ec006c"/><circle cx="9" cy="13" r="3" fill="#ec006c"/><circle cx="24" cy="13" r="3" fill="#ec006c"/><circle cx="39" cy="13" r="2.6" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".9"/><rect x="5" y="20" width="8" height="2" rx="1" fill="#fff"/><rect x="20" y="20" width="8" height="2" rx="1" fill="#fff"/><rect x="35" y="20" width="8" height="2" rx="1" fill="#fff" opacity=".45"/></svg>',
+    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><rect x="28" y="12.3" width="7" height="1.4" fill="#fff" opacity=".3"/><rect x="13" y="12.3" width="7" height="1.4" fill="#ec006c"/><circle cx="9" cy="13" r="3" fill="#ec006c"/><circle cx="24" cy="13" r="3" fill="#ec006c"/><circle cx="39" cy="13" r="2.6" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".9"/><rect x="5" y="20" width="8" height="2" rx="1" fill="#fff"/><rect x="20" y="20" width="8" height="2" rx="1" fill="#fff"/><rect x="35" y="20" width="8" height="2" rx="1" fill="#fff" opacity=".45"/></svg>',
     mainText: (s) => (s.headingOn && s.heading) || parseSteps(s.steps).map((x) => x.label).join(" "),
     defaults: {
       headingOn: true, heading: "How it *works*",
@@ -2799,7 +2840,7 @@ const TEMPLATES = {
 
   chapter: {
     id: "chapter", name: "Chapter card", desc: "Section number and title between parts",
-    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="5" y="21" font-family="Georgia, serif" font-size="13" fill="#ec006c">01</text><rect x="21.5" y="9" width="1.2" height="14" fill="#ec006c"/><rect x="26" y="10" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="26" y="14" width="16" height="3.4" rx="1" fill="#fff"/><rect x="26" y="19.5" width="11" height="3.4" rx="1" fill="#fff"/></svg>',
+    thumb: '<svg viewBox="0 0 48 32" aria-hidden="true"><rect width="48" height="32" rx="5" fill="#1a2e1e"/><text x="5" y="21" font-family="Studio Mackinac, Georgia, serif" font-size="13" fill="#ec006c">01</text><rect x="21.5" y="9" width="1.2" height="14" fill="#ec006c"/><rect x="26" y="10" width="9" height="1.8" rx=".9" fill="#e8f0e0"/><rect x="26" y="14" width="16" height="3.4" rx="1" fill="#fff"/><rect x="26" y="19.5" width="11" height="3.4" rx="1" fill="#fff"/></svg>',
     mainText: (s) => `${s.number} ${s.title}`,
     defaults: {
       number: "01", numberStyle: "rise", eyebrowOn: true, eyebrow: "Chapter",
@@ -2982,17 +3023,384 @@ const TEMPLATES = {
     Component: LinesTemplate,
   },
 };
+/* Studio collection. All distances are in composition pixels, time is in frames. */
+// Directions run from the marker to the label. The middle cell represents the marker.
+const DIRECTIONS = {
+  nw:[-1,-1,"↖","Up left"], n:[0,-1,"↑","Up"], ne:[1,-1,"↗","Up right"],
+  w:[-1,0,"←","Left"], origin:[0,0,"•","Marker"], e:[1,0,"→","Right"],
+  sw:[-1,1,"↙","Down left"], s:[0,1,"↓","Down"], se:[1,1,"↘","Down right"]
+};
+function calloutGeometry(s) {
+  const [dx,dy] = DIRECTIONS[s.direction];
+  const bend = dx && dy && s.lineShape==="elbow";
+  const length = s.lineLength;
+  const run = bend ? length * .6 : length;
+  const scale = run / Math.hypot(dx,dy);
+  const x = dx * scale, y = dy * scale;
+  const endX = x + (bend ? dx * (length-run) : 0);
+  // Start outside the ring, even when the line is fully drawn.
+  const path = `M${x*33/run} ${y*33/run} L${x} ${y}` + (bend ? ` H${endX}` : "");
+  return {dx,dy,x:endX,y,path,length:length-33};
+}
+function StudioGraphic({s, f, w, h, t}) {
+  const k = t.M.k, end = exitAt(s,f,t);
+  const reveal = (delay, duration=20, ease=EASE_OUT) => prog(f, delay*k, duration*k, ease);
+  const a = reveal(0), b = reveal(6), accent = hex(s.accentColor);
+  const fs = s.size * Math.min(1,w/1500);
+  const label = {fontFamily:FONT.sans, fontSize:".21em", fontWeight:500, letterSpacing:".21em", textTransform:"uppercase"};
+  const detail = {fontFamily:FONT.sans, fontSize:".265em", fontWeight:400, lineHeight:1.3,letterSpacing:".01em"};
+  const align = ITEMS[s.position[1]];
+  const stack = {display:"flex",flexDirection:"column",alignItems:align};
+  const lift = (p) => ({opacity:p,transform:`translateY(${(1-p)*.65}em)`});
+  const title = {fontFamily:FONT[s.face],fontWeight:Number(s.weight),lineHeight:1.12,letterSpacing:"-.035em"};
+  const count = reveal(0,32, countEase(s));
+  let body;
+  if(s.kind==="cinema"){
+    const words=s.headline.trim().split(/\s+/);
+    body=html`<div style=${{...stack,gap:".18em"}}>
+      ${s.overOn && html`<span style=${{...label,...lift(a),fontWeight:600,color:accent}}>${s.over}</span>`}
+      <div style=${{...title,textWrap:"balance"}}>${words.map((word,i)=>{
+        const p = reveal(3+10*i/words.length,21);
+        return html`<${Fragment} key=${i}>${i?" ":""}<span style=${{display:"inline-block",maxWidth:"100%",...lift(p),fontStyle:s.italic && i===words.length-1?"italic":"normal"}}>${word}</span></${Fragment}>`;
+      })}</div>
+      ${s.detailOn && html`<span style=${{...detail,...lift(reveal(16)),letterSpacing:".035em"}}>${s.detail}</span>`}
+    </div>`;
+  } else if(s.kind==="ring"){
+    const v=clamp(Number(s.value)||0,0,100)*count;
+    body=html`<div style=${{...stack,alignItems:"center",gap:".32em"}}>
+      <div style=${{width:"3em",height:"3em",display:"grid",placeItems:"center",position:"relative",transform:`scale(${.86+.14*a})`}}>
+        <svg viewBox="0 0 320 320" style=${{position:"absolute",inset:0,width:"100%",height:"100%",transform:"rotate(-90deg)"}}>
+          <circle cx="160" cy="160" r="148" stroke="currentColor" opacity=".2" strokeWidth="15" fill="none"/>
+          <circle cx="160" cy="160" r="148" stroke=${accent} strokeWidth="15" strokeLinecap="round" fill="none" strokeDasharray=${`${v*2*Math.PI*1.48} 1000`} opacity=${v?1:0}/>
+        </svg><span style=${{...title,fontVariantNumeric:"tabular-nums"}}>${Math.round(v)}<small style=${{fontSize:".6em"}}>%</small></span>
+      </div><span style=${{...detail,...lift(c),fontSize:".38em"}}>${s.headline}</span></div>`;
+  } else if(s.kind==="callout"){
+    const {dx,dy,x,y,path,length} = calloutGeometry(s);
+    const radius = s.lineLength + 5, pixels = fs / 100;
+    const textAlign = dx<0 ? "right" : dx>0 ? "left" : "center";
+    const labelP = reveal(12);
+    // The marker stays at the selected anchor when the text, length or direction changes.
+    body=html`<div style=${{position:"relative",width:0,height:0}}>
+      <svg width=${2*radius*pixels} height=${2*radius*pixels} viewBox=${`${-radius} ${-radius} ${2*radius} ${2*radius}`}
+        style=${{position:"absolute",left:-radius*pixels,top:-radius*pixels}}>
+        <circle cx="0" cy="0" r=${22*a} fill="none" stroke=${hex(s.ink)} strokeWidth="2"/>
+        <circle cx="0" cy="0" r=${11*a} fill=${accent}/>
+        <path d=${path} strokeWidth="4" stroke=${hex(s.ink)} fill="none" strokeDasharray=${`${reveal(3)*length} ${length+1}`}/>
+      </svg>
+      <div style=${{position:"absolute",left:(x+dx*20)*pixels,top:(y+(dx?0:dy*20))*pixels,
+        width:"max-content",maxWidth:w*.55,textAlign,opacity:labelP,
+        transform:`translate(${(dx-1)*50}%, ${dx?-50:(dy-1)*50}%) translateY(${(1-labelP)*.28}em)`}}>
+        <div style=${title}>${s.headline}</div><div style=${{...detail,fontSize:".5em"}}>${s.detail}</div>
+      </div></div>`;
+  } else if(s.kind==="type"){
+    const letters=Array.from(s.headline), n=Math.floor(letters.length*reveal(0,30,Easing.linear));
+    body=html`<div style=${{...stack,gap:".18em"}}><span style=${title}>${letters.slice(0,n).join("")}<i style=${{display:"inline-block",height:".92em",verticalAlign:"-.08em",background:accent,width:".055em",opacity:n<letters.length||f%24<12?1:0}}/><span style=${{opacity:0}}>${letters.slice(n).join("")}</span></span>
+    <span style=${{...detail,...lift(reveal(22,14))}}>${s.detail}</span></div>`;
+  } else {
+    const secs=Math.max(0,Math.ceil(s.seconds-f/FPS));
+    body=html`<div style=${{...stack,gap:".25em"}}><div style=${{...label,...lift(a)}}>${s.headline}</div>
+      <div style=${{...title,fontVariantNumeric:"tabular-nums",...lift(b)}}>${String(Math.floor(secs/60)).padStart(2,"0")}:${String(secs%60).padStart(2,"0")}</div>
+      <div style=${{height:".04em",width:"100%",background:accent,transformOrigin:"left",transform:`scaleX(${a*Math.max(0,1-f/(FPS*s.seconds))})`}}/></div>`;
+  }
+  return html`<${Frame} s=${s} pos=${s.position} w=${w} h=${h}>
+    <div style=${{fontSize:fs,color:hex(s.ink),fontFamily:FONT.sans,maxWidth:"100%",overflowWrap:"anywhere",opacity:a*(1-end),transform:`translateY(${-end*.3}em)`}}>${body}</div>
+  </${Frame}>`;
+}
+
+function studioTemplate(id,name,desc,headline,detail,size,position,options={}){
+  const cinema=id==="cinema";
+  const text=(key,label,max=60)=>({section:"Content",key,label,max,type:"text"});
+  const toggle=(key,label)=>({section:"Content",key,label,type:"switch"});
+  const controls=[
+    ...(cinema?[toggle("overOn","Eyebrow"),{...text("over","Eyebrow text",40),showIf:s=>s.overOn}]:[]),
+    ...(id==="ring"?[{section:"Content",key:"value",label:"Percentage",type:"slider",min:0,max:100,step:1,unit:"%"}]:[]),
+    ...(id==="clock"?[{section:"Content",key:"seconds",label:"Start from",type:"slider",min:1,max:10,step:1,unit:"s",hint:"Set the clip length under Motion to cover the countdown."}]:[]),
+    text("headline",id==="ring"||id==="clock"?"Label":"Title"),
+    ...(cinema?[toggle("detailOn","Subtitle")]:[]),
+    ...(detail?[{...text("detail","Subtitle text",90),showIf:s=>!cinema||s.detailOn}]:[]),
+    ...(id==="callout"?[
+      {section:"Content",key:"direction",label:"Line direction",type:"direction",hint:"Choose where the text sits relative to the marker."},
+      {section:"Content",key:"lineShape",label:"Diagonal style",type:"segmented",options:[["straight","Straight"],["elbow","Elbow"]],showIf:s=>Math.abs(DIRECTIONS[s.direction][0] * DIRECTIONS[s.direction][1])===1},
+      {section:"Content",key:"lineLength",label:"Line length",type:"slider",min:80,max:600,step:5,unit:"%",hint:"Relative to title size. Drag the preview to move the marker."}
+    ]:[]),
+    ...(cinema?[toggle("italic","Italic last word")]:[]),
+    {section:"Style",key:"face",label:"Typeface",type:"segmented",options:[["serif","Mackinac"],["sans","Helvetica Neue"]]},
+    {section:"Style",key:"weight",label:"Weight",type:"select",options:WEIGHTS_ANY},
+    {section:"Style",key:"ink",label:"Text colour",type:"swatch"},
+    {section:"Style",key:"accentColor",label:cinema?"Eyebrow colour":"Accent colour",type:"swatch",showIf:s=>!cinema||s.overOn},
+    {section:"Layout",key:"position",label:"Position",type:"position"},
+    {section:"Layout",key:"size",label:"Size",type:"slider",min:32,max:240,step:1,unit:"px"},
+    {section:"Layout",key:"margin",label:"Edge margin",type:"slider",min:2,max:20,step:.5,unit:"%"}
+  ];
+  return {id,name,desc,mainText:s=>s.headline,controls,
+    defaults:{kind:id,headline,detail,size,position,margin:7,face:"serif",weight:"700",accentColor:"magenta",ink:"white",hold:4,outSec:.8,...options},
+    inFrames:(s,M)=>Math.ceil(36*M.k), Component:StudioGraphic};
+}
+Object.assign(TEMPLATES,{
+  cinema:studioTemplate("cinema","Cinematic title","Staggered film opener","Inside fulfilment","Follow an order from checkout to doorstep",162,"mc",{overOn:true,over:"Northampton, UK",detailOn:true,italic:true,weight:"500",accentColor:"white"}),
+  ring:studioTemplate("ring","Progress ring","Circular percentage counter","On-time delivery","",130,"mc",{value:86}),
+  callout:studioTemplate("callout","Callout","Point to a detail","Oslo","Norway",76,"mc",{direction:"ne",lineShape:"elbow",lineLength:300}),
+  type:studioTemplate("type","Typewriter","Typed text with a blinking cursor","A new chapter.","September 2026",126,"ml",{face:"sans"}),
+  clock:studioTemplate("clock","Countdown","Timer with shrinking bar","Starting in","",190,"mc",{seconds:5,face:"sans",hold:4.56})
+});
+
+/* Fulfilment collection */
+const contentField = (key,label,type="text",extra={}) => ({section:"Content",key,label,type,...extra});
+const colourField = (key,label) => ({section:"Style",key,label,type:"swatch"});
+const sliderField = (section,key,label,min,max,unit="%",step=1) => ({section,key,label,type:"slider",min,max,step,unit});
+const choiceField = (section,key,label,options) => ({section,key,label,options,type:"select",wide:true});
+
+const motionLayer = (s,f,t) => ({
+  opacity:1-exitAt(s,f,t),
+  fontFamily:FONT.sans,color:hex(s.ink)
+});
+const positionFields = [
+  {section:"Layout",key:"position",label:"Position",type:"position"},
+  sliderField("Layout","margin","Edge margin",3,20)
+];
+
+function changeWords(s){
+  return s.words.split("\n").map(v=>v.trim()).filter(Boolean).slice(0,8);
+}
+function changePlan(s,M) {
+  const words=changeWords(s);
+  const gap=Math.max(8,Math.min(Math.round(s.interval*FPS*M.k),Math.floor((MAX_FRAMES-55-22*M.k)/Math.max(1,words.length-1))));
+  const duration=Math.min(Math.round(14*M.k),Math.floor(gap*.8));
+  const first=Math.round(7*M.k);
+  return {words,gap,duration,first,inF:Math.max(M.enter,first+duration+Math.max(0,words.length-1)*gap)};
+}
+function ChangingWord({s,f,w,h,t}){
+  const {words,gap,duration,first}=changePlan(s,t.M);
+  const hx=s.position[1], inline=s.placement==="inline"&&w>h;
+  const face=FONT.serif, maxW=w*(1-2*s.margin/100);
+  // Measure the widest replacement once so the phrase never shifts or wraps mid-clip.
+  const fs=useMemo(()=>{
+    const ctx=document.createElement("canvas").getContext("2d");
+    ctx.font=s.weight+" 100px "+face;
+    const prefix=ctx.measureText(s.prefix).width;
+    if(s.italic)ctx.font="italic "+s.weight+" 100px "+face;
+    const wide=Math.max(0,...words.map(word=>ctx.measureText(word).width));
+    const width=inline?prefix+wide+24:Math.max(prefix,wide);
+    return Math.min(s.size*(w<h ? .76 : 1),100*maxW/Math.max(1,width));
+  },[s.prefix,s.words,s.italic,s.weight,s.size,maxW,inline,w,h]);
+  const base={...motionLayer(s,f,t),fontFamily:face,fontWeight:Number(s.weight),fontSize:fs,
+    letterSpacing:"-.035em",lineHeight:1.18,display:"flex",flexDirection:inline?"row":"column",
+    alignItems:inline?"baseline":ITEMS[hx],maxWidth:maxW,columnGap:".21em"};
+  const fixed={whiteSpace:"pre-line",overflowWrap:"anywhere",opacity:prog(f,0,t.M.enter)};
+  return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
+    <div style=${base}>
+      ${s.prefix&&html`<span style=${fixed}>${s.prefix}</span>`}
+      <div style=${{display:"grid",overflow:"hidden",padding:"0 .16em",margin:"0 -.16em",color:hex(s.accentColor),
+        fontStyle:s.italic?"italic":"normal",textAlign:inline?"left":ALIGN[hx]}}>
+        ${words.map((word,i)=>{
+          const start=first+i*gap;
+          const a=prog(f,start,duration),b=i===words.length-1?0:prog(f,start+gap,duration);
+          return html`<span key=${i} style=${{gridArea:"1 / 1",whiteSpace:"nowrap",opacity:a*(1-b),
+            transform:"translateY("+((1-a-b)*110)+"%)"}}>${word}</span>`;
+        })}
+      </div>
+    </div>
+  </${Frame}>`;
+}
+
+// Draw an outline in composition coordinates, with the same points used by the editor.
+const sampleRoof=[[.056,.304],[.711,.14],[.922,.296],[.194,.568]];
+// Fit the complete sample roof into the portrait backdrop as well.
+function roofCorners(s){
+  if(s.points)return s.points;
+  if(s.ratio!=="9:16")return sampleRoof;
+  const scale=(9/16)**2;
+  return sampleRoof.map(([x,y])=>[x,.38*(1-scale)+y*scale]);
+}
+function outlinePath(points,w,h){
+  const coords=points.map(([x,y])=>[x*w,y*h]);
+  const perimeter=coords.reduce((n,[x,y],i)=>{
+    const [a,b]=coords[(i+1)%coords.length];
+    return n+Math.hypot(a-x,b-y);
+  },0);
+  return {perimeter,points:coords.map(p=>p.join(",")).join(" ")};
+}
+function Boundary({s,f,w,h,t}){
+  const {points,perimeter}=outlinePath(roofCorners(s),w,h);
+  const a=prog(f,0,t.M.k*32,SEG_EASE),fill=prog(f,t.M.k*19,t.M.k*18);
+  const fs=s.size*(w<h ? .74 : 1);
+  return html`<${AbsoluteFill} style=${motionLayer(s,f,t)}>
+    ${roofCorners(s).length>=3&&html`<svg width=${w} height=${h} style=${{position:"absolute",inset:0}}>
+      <polygon points=${points} fill=${hex(s.fill)} fillOpacity=${fill*s.strength/100}
+        stroke=${hex(s.stroke)} strokeWidth=${s.lineWidth} strokeLinejoin="round"
+        strokeDasharray=${a*perimeter+" "+(perimeter+1)}/>
+    </svg>`}
+    ${s.showText&&html`<div style=${{position:"absolute",left:s.textX*w/100,top:s.textY*h/100,
+      transform:"translate(-50%,-50%)",textAlign:"center",width:"94%",fontSize:fs}}>
+      <div style=${{fontFamily:FONT.serif,fontWeight:500,letterSpacing:"-.035em",lineHeight:1.2}}>
+        <${Rise} p=${prog(f,23*t.M.k,t.M.enter)}>${s.headline}</${Rise}></div>
+      <div style=${{fontSize:".32em",fontWeight:500,letterSpacing:".04em",whiteSpace:"pre-line",
+        opacity:prog(f,29*t.M.k,t.M.enter)}}>${s.detail}</div>
+    </div>`}
+  </${AbsoluteFill}>`;
+}
+/* Pattern sweep. Keep the supplied artwork in tile coordinates so the
+   feathered reveal can follow the same repeat, including in portrait. */
+const patternNames={"forest":"Forest","deep-forest":"Deep-Forest",mint:"Mint",linen:"Linen",magenta:"Magenta"};
+const patterns={};
+function surface(w,h){
+  const canvas=document.createElement("canvas");
+  canvas.width=w;canvas.height=h;
+  return canvas;
+}
+async function loadPatterns(){
+  await Promise.all(Object.entries(patternNames).map(async ([key,name])=>{
+    const file=await fetch("./patterns/Pattern-"+name+".svg");
+    if(!file.ok)throw Error("Missing "+name+" artwork");
+    const svg=new DOMParser().parseFromString(await file.text(),"image/svg+xml");
+    const pattern=svg.querySelector("pattern");
+    const styles=svg.querySelector("style").textContent;
+    function prop(node,key){
+      const rule=styles.split("."+node.getAttribute("class")+" ")[1].split("}")[0];
+      return rule.split(key+":")[1].split(";")[0].trim();
+    }
+    const [base,layer]=svg.querySelectorAll("svg > g > rect");
+    const tone=prop(pattern.querySelector("path"),"fill");
+    const density=Number(prop(layer,"opacity"));
+    const path=new Path2D();
+    pattern.querySelectorAll("path").forEach(p=>path.addPath(new Path2D(p.getAttribute("d"))));
+    const factor=4, tile=surface(246*factor,150*factor),ctx=tile.getContext("2d");
+    ctx.scale(factor,factor);
+    ctx.fill(path);
+    const [x,y]=pattern.getAttribute("patternTransform").match(/-?[\d.]+/g).map(Number);
+    patterns[key]={base:prop(base,"fill"),tone,density,tile,x,y,factor};
+  }));
+}
+function patternArt(w,h,key,size,solid){
+  const {base,tone,density,tile,x,y,factor}=patterns[key];
+  const image=surface(w,h),ctx=image.getContext("2d");
+  // Reduce the original translation by whole repeats, preserving its phase.
+  const c=Math.SQRT1_2, k=size/100;
+  const u=((x-y)*c)%246,v=((x+y)*c)%150;
+  const matrix=new DOMMatrix().rotate(-45).scale(k).translate(u,v);
+  const brush=ctx.createPattern(tile,"repeat");
+  brush.setTransform(matrix.scale(1/factor));
+  ctx.fillStyle=brush;ctx.fillRect(0,0,w,h);
+  ctx.globalCompositeOperation="source-in";
+  ctx.fillStyle=solid?tone:base;
+  ctx.globalAlpha=solid?density:1;
+  ctx.fillRect(0,0,w,h);
+  if(solid){
+    ctx.globalAlpha=1;ctx.globalCompositeOperation="destination-over";
+    ctx.fillStyle=base;ctx.fillRect(0,0,w,h);
+  }
+  return {image,matrix};
+}
+function makeSweep(w,h,matrix,direction){
+  const [dx,dy]=DIRECTIONS[direction], span=w*Math.abs(dx)+h*Math.abs(dy);
+  const inverse=matrix.inverse();
+  const corners=[[0,0],[w,0],[0,h],[w,h]].map(([x,y])=>inverse.transformPoint({x,y}));
+  const cols=corners.map(p=>p.x/123),rows=corners.map(p=>p.y/150);
+  const left=Math.floor(Math.min(...cols))-2,top=Math.floor(Math.min(...rows))-2;
+  const right=Math.ceil(Math.max(...cols))+2,bottom=Math.ceil(Math.max(...rows))+2;
+  // Each column alternates between the two interlocking lobes in the SVG.
+  // The small alpha map is bilinearly sampled to soften the joins.
+  const unit=8, mask=surface((right-left)*unit,(bottom-top)*unit);
+  const cells=[];
+  for(let i=left;i<right;i++)for(let j=top;j<bottom;j++){
+    const shift=(i&1)?123:22;
+    const {x,y}=matrix.transformPoint({x:123*i,y:150*j+shift});
+    const distance=clamp(.5+((x-w/2)*dx+(y-h/2)*dy)/span,0,1);
+    cells.push({x:(i-left)*unit,y:(j-top)*unit+Math.round(shift*unit/150),distance,
+      order:((i+j)&1)*.68+((i*13+j*7)&15)/15*.32});
+  }
+  return {mask,cells,unit,transform:matrix.translate((left-.5)*123,(top-.5)*150).scale(123/unit,150/unit)};
+}
+const smoothStep=v=>{const p=clamp(v,0,1);return p*p*(3-2*p)};
+function PatternSweep({s,w,h,f,t}){
+  const canvas=useRef();
+  const solid=s.treatment==="cover";
+  const art=useMemo(()=>patternArt(w,h,s.variant,s.tileScale,solid),[w,h,s.variant,s.tileScale,solid]);
+  const grid=useMemo(()=>makeSweep(w,h,art.matrix,s.direction),[art,s.direction]);
+  useLayoutEffect(()=>{
+    const ctx=canvas.current.getContext("2d");
+    const {mask,cells,unit,transform}=grid,alpha=mask.getContext("2d");
+    const start=clamp(f/Math.max(1,t.inF-1),0,1);
+    const end=t.outF?clamp((f-t.exitStart)/Math.max(1,t.outF-1),0,1):0;
+    const stagger=s.stagger/100*.32;
+    alpha.clearRect(0,0,mask.width,mask.height);
+    for(const cell of cells){
+      const d=cell.distance,delay=d*(.68-stagger)+stagger*cell.order;
+      const fade=s.treatment==="edge"?1-smoothStep((d-s.reach/100+.52)/.52):1;
+      const a=smoothStep((start-delay)/.32)*(1-smoothStep((end-delay)/.32))*fade;
+      alpha.globalAlpha=a;
+      alpha.fillRect(cell.x,cell.y,unit,unit);
+    }
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    ctx.globalAlpha=solid?1:s.opacity/100;
+    ctx.drawImage(art.image,0,0);
+    ctx.globalAlpha=1;
+    ctx.globalCompositeOperation="destination-in";
+    ctx.setTransform(transform);
+    ctx.drawImage(mask,0,0);
+    ctx.restore();
+  },[f,t,grid,art,s,w,h]);
+  return html`<canvas width=${w} height=${h} ref=${canvas}/>`;
+}
+Object.assign(TEMPLATES,{
+  pattern:{
+    id:"pattern",name:"Pattern sweep",desc:"Brand pattern · checkerboard fade and transition",mainText:s=>swatchName(s.variant)+" sweep",
+    defaults:{variant:"mint",treatment:"overlay",direction:"e",tileScale:125,stagger:68,opacity:26,reach:80,hold:.44,outSec:1.12},
+    controls:[
+      {...choiceField("Content","treatment","Treatment",[["overlay","Transparent overlay"],["edge","Faded edge"],["cover","Full-colour transition"]])},
+      {section:"Content",type:"patternColours",key:"variant",label:"Pattern colour"},
+      {...sliderField("Content","opacity","Pattern opacity",1,100),showIf:s=>s.treatment!=="cover"},
+      {...sliderField("Content","reach","Fade distance",35,125),showIf:s=>s.treatment==="edge"},
+      sliderField("Content","tileScale","Pattern scale",55,350),
+      contentField("direction","Sweep direction","direction"),
+      sliderField("Animation","stagger","Checkerboard stagger",0,100)
+    ],
+    inFrames:(_,M)=>Math.round(32*M.k),Component:PatternSweep
+  },
+  boundary:{
+    id:"boundary",name:"Warehouse boundary",desc:"Trace a building or floor plan",mainText:s=>s.headline,
+    defaults:{points:null,headline:"250,000 sq ft",detail:"Northampton, UK",ink:"white",stroke:"white",lineWidth:5,
+      strength:42,fill:"forest",size:125,textX:50,textY:74,showText:true},
+    controls:[contentField("points","Warehouse outline","boundary"),contentField("showText","Show statistic","switch"),
+      contentField("headline","Statistic","text",{showIf:s=>s.showText}),contentField("detail","Caption","text",{showIf:s=>s.showText}),
+      colourField("stroke","Outline"),sliderField("Style","lineWidth","Line width",1,18,"px"),
+      colourField("fill","Fill"),sliderField("Style","strength","Fill opacity",0,100),colourField("ink","Text"),
+      sliderField("Layout","size","Text size",40,200,"px"),sliderField("Layout","textX","Text centre X",0,100),sliderField("Layout","textY","Text centre Y",0,100)],
+    inFrames:(_,M)=>Math.ceil(47*M.k),Component:Boundary
+  },
+  changing:{
+    id:"changing",name:"Changing word",desc:"Swap highlighted words in a fixed phrase",mainText:s=>s.prefix,
+    defaults:{prefix:"Fulfilment that",words:"connects.\ndelivers.\nscales.",interval:1.24,ink:"white",accentColor:"magenta",italic:true,
+      placement:"inline",size:133,weight:"500",margin:7,position:"mc",hold:1.48},
+    controls:[contentField("prefix","Fixed phrase"),contentField("words","Changing words","textarea",{rows:5,hint:"One per line, up to eight. The last word remains visible for Hold."}),
+      colourField("ink","Phrase"),colourField("accentColor","Changing words"),
+      {section:"Style",key:"italic",label:"Italic emphasis",type:"switch"},choiceField("Style","weight","Weight",WEIGHTS_SERIF),
+      choiceField("Layout","placement","Landscape arrangement",[["inline","Single line"],["stack","Stacked"]]),
+      sliderField("Layout","size","Text size",42,210,"px"),...positionFields,
+      {...sliderField("Animation","interval","Word interval at normal pace",.48,2.4,"s",.04),hint:"The In slider scales the sequence. Intervals shorten when needed to fit the 10 second limit."}],
+    inFrames:(s,M)=>changePlan(s,M).inF,Component:ChangingWord
+  },
+});
+
+
 const TEMPLATE_GROUPS = [
-  ["Text", ["title", "quote", "caption", "chapter", "endcard"]],
-  ["Badges", ["badge", "tag"]],
-  ["Numbers", ["number", "gauge", "stats", "compare", "bars", "lines"]],
+  ["Fulfilment",["pattern","boundary","changing","steps"]],
+  ["Text", ["cinema","changing","type","title", "quote", "caption", "chapter", "endcard"]],
+  ["Badges", ["callout","badge", "tag"]],
+  ["Numbers", ["ring","clock","number", "gauge", "stats", "compare", "bars", "lines"]],
   ["Lists", ["points", "steps"]],
-  ["Places", ["citywheel", "flight", "pins"]],
+  ["Places", ["boundary","citywheel", "flight", "pins"]],
 ];
 const settingsFor = (tid, stored) => {
   const s = { ...SHARED_DEFAULTS, ...TEMPLATES[tid].defaults, ...(stored || {}) };
+  if (s.entrance === "cascade") s.entrance = "wordsFade"; // Older saved settings and presets
   if (!RATIOS[s.ratio]) s.ratio = "16:9"; /* settings or presets saved with a ratio that's since been removed */
-  if (s.background !== "colour") s.background = "transparent"; /* the key green option was removed */
+  if(!["colour","pattern","transparent"].includes(s.background)&&!(s.background==="image"&&photos.has(s.photo)))s.background="transparent";
+  if(tid==="cinema"&&s.headline==="Into the Wild"&&s.over==="Travel series"&&s.detail==="A journey through the Norwegian fjords"){
+    const {headline,over,detail}=TEMPLATES.cinema.defaults;
+    Object.assign(s,{headline,over,detail});
+  }
   if (stored && stored.speed) { /* saved before In / Out were adjustable: each length keeps its old value until changed */
     const k = SPEEDS[stored.speed] || 1;
     if (stored.inPace == null) s.inPace = k;
@@ -3002,6 +3410,51 @@ const settingsFor = (tid, stored) => {
   return s;
 };
 
+// Artwork stays in memory for the current session. Only framing settings are
+// serialised, so large images never displace saved presets in local storage.
+const photos=new Map();
+async function loadPhoto(file){
+  const img=new Image(), url=URL.createObjectURL(file);
+  try{
+    img.src=url;
+    await img.decode();
+    if(!img.naturalWidth||!img.naturalHeight)throw Error("Empty image");
+    photos.set(url,{img,name:file.name});
+    return url;
+  }finally{URL.revokeObjectURL(url)}
+}
+function portableSettings(s){
+  if(!s?.photo)return s;
+  const {photo,...rest}=s;
+  if(rest.background==="image")rest.background="transparent";
+  return rest;
+}
+function ExportBackground({s,w,h}){
+  const surfaceRef=useRef();
+  const {background,photo,cropX,cropY,zoom,dim,patternBg,fit}=s;
+  useLayoutEffect(()=>{
+    const ctx=surfaceRef.current.getContext("2d");
+    ctx.clearRect(0,0,w,h);
+    if(background==="pattern"){
+      ctx.drawImage(patternArt(w,h,patternBg,100,true).image,0,0);
+    }else{
+      const {img}=photos.get(photo);
+      const factor=(fit==="contain"?Math.min:Math.max)(w/img.naturalWidth,h/img.naturalHeight)*zoom/100;
+      const dw=img.naturalWidth*factor,dh=img.naturalHeight*factor;
+      ctx.imageSmoothingQuality="high";
+      ctx.drawImage(img,(w-dw)*cropX/100,(h-dh)*cropY/100,dw,dh);
+      ctx.fillStyle="rgba(0,0,0,"+dim/100+")";ctx.fillRect(0,0,w,h);
+    }
+  },[background,w,h,photo,cropX,cropY,zoom,dim,patternBg,fit]);
+  return html`<canvas style=${{position:"absolute",inset:0}} ref=${surfaceRef} width=${w} height=${h}/>`;
+}
+function PatternColours({value,change}){
+  return html`<div className="pattern-colours" role="radiogroup" aria-label="Pattern colour">
+    ${Object.keys(patternNames).map(k=>html`<button key=${k} role="radio" aria-label=${swatchName(k)}
+      aria-checked=${k===value} title=${swatchName(k)} className="sw" onClick=${()=>change(k)} style=${{background:hex(k)}}/>`)}
+  </div>`;
+}
+
 /* The one composition every preview and export renders. */
 function Root({ templateId, settings }) {
   const f = useCurrentFrame();
@@ -3009,8 +3462,20 @@ function Root({ templateId, settings }) {
   const T = TEMPLATES[templateId] || TEMPLATES.title;
   const s = settings;
   const t = timing(T, s);
-  const bg = s.background === "colour" ? hex(s.bgColor) : "transparent";
-  return html`<${AbsoluteFill} style=${{ background: bg }}><${T.Component} s=${s} f=${f} w=${w} h=${h} t=${t} /></${AbsoluteFill}>`;
+  const bg = s.background === "colour" ? hex(s.bgColor) : s.background==="image"?hex("deep-forest"):"transparent";
+  const enter = 1-prog(f,0,t.inF,EASE_COUNT);
+  const alt = s.animateOut && s.exitStyle!=="native";
+  const leave = alt ? prog(f,t.exitStart,t.outF-1,Easing.bezier(.45,0,.8,.55)) : 0;
+  const x = w*s.offsetX/100 + (s.motionStyle==="drift" ? -80*enter : 0);
+  const y = h*s.offsetY/100 + (s.motionStyle==="float"?64*enter:0)-(s.exitStyle==="rise"?65*leave:0);
+  const scale = 1-(s.motionStyle==="push" ? .09*enter : 0)-(s.exitStyle==="pull" ? .1*leave : 0);
+  const transform = x||y||scale!==1 ? `translate(${x}px,${y}px) scale(${scale})` : undefined;
+  return html`<${AbsoluteFill} style=${{ background:bg }}>
+    ${["image","pattern"].includes(s.background)&&html`<${ExportBackground} s=${s} w=${w} h=${h}/>`}
+    <${AbsoluteFill} style=${{transform,opacity:(1-leave)*(s.motionStyle==="native"?1:1-enter)}}>
+      <${T.Component} s=${alt?{...s,animateOut:false}:s} f=${f} w=${w} h=${h} t=${alt?{...t,outF:0,exitStart:t.total}:t} />
+    </${AbsoluteFill}>
+  </${AbsoluteFill}>`;
 }
 
 /* ------------------------------------------------------------------ storage */
@@ -3307,18 +3772,18 @@ function hasFont(name) {
     c.font = `40px "${name}", ${fb}`; return Math.abs(c.measureText(sample).width - a) > 0.5;
   });
 }
-function useFontStatus() {
-  const [st, setSt] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try { await document.fonts.ready; } catch {}
-      await new Promise((r) => setTimeout(r, 250));
-      if (alive) setSt({ serif: hasFont("P22 Mackinac Pro"), sans: hasFont("Helvetica Neue") });
-    })();
-    return () => { alive = false; };
-  }, []);
-  return st;
+// Load every selectable face before the first composition mounts. Export can start
+// on an unvisited template, including italic highlights in the heaviest weight.
+async function loadBrandFonts() {
+  const loads = WEIGHTS_SERIF.flatMap(([weight]) => ["normal","italic"].map(async style => {
+    const matches = await document.fonts.load(`${style} ${weight} 40px "Studio Mackinac"`);
+    return matches.some(face => face.status === "loaded" && face.style === style && face.weight === weight);
+  }));
+  const results = await Promise.allSettled(loads);
+  return {
+    serif: results.every(result => result.status === "fulfilled" && result.value),
+    sans: hasFont("Helvetica Neue"),
+  };
 }
 
 /* ------------------------------------------------------------------ UI bits */
@@ -3345,12 +3810,78 @@ function NumberField({ id, value, onCommit }) {
     onChange=${(e) => { const v = e.target.value; setTxt(v); const n = parseFloat(v.replace(/,/g, "")); if (Number.isFinite(n)) onCommit(n); }} />`;
 }
 
+
+function BoundaryTools({edit}){
+  const {draft,begin,finish,update,load}=edit;
+  return html`<div className="field">
+    <button className="btn" onClick=${load}>${icon("image")} Load reference image or video</button>
+    ${draft?html`
+      <div className="label">Outline <span className="val">${draft.length} points</span></div>
+      <div className="hint">Click the preview to add corners. Drag a point to adjust it or right-click it to remove it. Click the first point to close.</div>
+      <div className="row"><button className="btn primary" disabled=${draft.length<3} onClick=${()=>finish(draft)}>Done</button>
+      <button className="btn" disabled=${!draft.length} onClick=${()=>update(draft.slice(0,-1))}>Undo point</button>
+      <button className="btn" onClick=${()=>update(null)}>Cancel</button></div>`:
+      html`<div className="row"><button className="btn" onClick=${()=>begin(false)}>Edit points</button>
+        <button className="btn" onClick=${()=>begin(true)}>Draw new</button></div>
+        <div className="hint">The outline is fixed in the frame. Reference footage is preview only.</div>`}
+  </div>`;
+}
+function TraceLayer({edit,w,h,sc}){
+  const {draft,update,finish}=edit;
+  const drag=useRef(null);
+  const position=e=>{
+    const b=e.currentTarget.getBoundingClientRect();
+    return [clamp((e.clientX-b.left)/b.width,0,1),clamp((e.clientY-b.top)/b.height,0,1)];
+  };
+  const down=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    const id=e.target.dataset.corner;
+    const i=id==null?draft.length:Number(id);
+    if(id!=null&&e.detail>1){update(draft.filter((_,j)=>j!==i));return;}
+    if(id==null)update([...draft,position(e)]);
+    drag.current={i,x:e.clientX,y:e.clientY,moved:false,close:id==="0"&&draft.length>=3};
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move=e=>{
+    const d=drag.current;
+    if(!d||!e.isPrimary||Math.hypot(e.clientX-d.x,e.clientY-d.y)<3&&!d.moved)return;
+    d.moved=true;
+    update(draft.map((v,i)=>d.i===i?position(e):v));
+  };
+  const up=e=>{
+    const d=drag.current;
+    drag.current=null;
+    if(d?.close&&!d.moved)finish(draft);
+  };
+  return html`<svg className="trace" viewBox=${"0 0 "+w+" "+h} preserveAspectRatio="none"
+    onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${()=>{drag.current=null}}>
+    <polygon points=${outlinePath(draft,w,h).points} fill="#78edc033" stroke="white" strokeWidth=${2/sc} pointerEvents="none"/>
+    ${draft.map(([x,y],i)=>html`<circle key=${i} data-corner=${i} cx=${x*w} cy=${y*h} r=${7/sc}
+      stroke="#13261f" strokeWidth=${2/sc} fill=${i?"white":"#78edc0"} style=${{cursor:"grab"}}
+      onContextMenu=${e=>{e.preventDefault();update(draft.filter((_,j)=>j!==i));}}/>`)}
+  </svg>`;
+}
+
 function Control({ c, s, set, ctx }) {
   const v = s[c.key];
   const id = "f-" + c.key;
   const cls = "field" + (c.half ? " half" : "");
   const hint = c.hint ? html`<div className="hint">${c.hint}</div>` : null;
   switch (c.type) {
+    case "patternColours":
+      return html`<div className="field"><div className="label">${c.label}<span className="val">${swatchName(v)}</span></div>
+        <${PatternColours} value=${v} change=${key=>set(c.key,key)}/>
+        <div className="hint">${s.treatment==="cover"?"The frame is fully covered during Hold. Place your cut there.":s.treatment==="edge"?"The pattern fades towards the arrow. Export a frame during Hold for a still.":"Keep the background transparent to layer this over footage."}</div></div>`;
+    case "direction":
+      return html`<div className="field"><div className="label">${c.label}<span className="val">${DIRECTIONS[v][3]}</span></div>
+        <div className="compass" role="group" aria-label=${c.label}>
+          ${Object.entries(DIRECTIONS).map(([key,[,,arrow,name]])=>key==="origin"
+            ? html`<span key=${key} aria-hidden="true">${arrow}</span>`
+            : html`<button key=${key} type="button" className="btn" aria-label=${name} title=${name}
+              aria-pressed=${key===v} onClick=${()=>set(c.key,key)}><svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+              <path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" transform=${"rotate("+Math.atan2(DIRECTIONS[key][1],DIRECTIONS[key][0])*180/Math.PI+" 10 10)"} />
+            </svg></button>`)}
+        </div>${hint}</div>`;
     case "text":
       return html`<div className=${cls}><label className="label" htmlFor=${id}>${c.label}</label>
         <input id=${id} className="input" type="text" autoComplete="off" maxLength=${c.max || 120} placeholder=${c.placeholder || ""} value=${v ?? ""} onChange=${(e) => set(c.key, e.target.value)} />${hint}</div>`;
@@ -3420,6 +3951,8 @@ function Control({ c, s, set, ctx }) {
         <select id=${id} className="select" style=${{ width: "100%" }} value=${val} onChange=${(e) => set(c.key, e.target.value)}>
           <option value="none">No focus line</option>${names.map((l, i) => html`<option key=${i} value=${l}>${l}</option>`)}</select>${hint}</div>`;
     }
+
+    case "boundary": return html`<${BoundaryTools} edit=${ctx.edit} />`;
     case "places": return html`<${PlacesControl} c=${c} s=${s} set=${set} ctx=${ctx} />`;
     case "wheelItems": return html`<${WheelItemsControl} c=${c} s=${s} set=${set} setMany=${ctx.setMany} />`;
     case "placeSearch": return html`<${PlaceSearchControl} c=${c} s=${s} set=${set} setMany=${ctx.setMany} ctx=${ctx} />`;
@@ -3783,9 +4316,16 @@ TEMPLATES.flight.pickAt = (s, x, y, f, w, h, t) => {
    browser. Aspect ratio and background live in the bar above the preview (FormatTools). */
 const SECTIONS = ["Content", "Style", "Layout", "Animation"];
 const KEY_TAB = "overlay-studio:v1:tab";
-function Inspector({ T, s, set, t, setPhase, setMany, startPick }) {
-  const ctx = { T, t, setPhase, setMany, startPick };
-  const all = [...T.controls, ...TIMING_CONTROLS.map((c) => ({ ...c, section: "Animation" }))];
+function Inspector({ edit,T, s, set, t, setPhase, setMany, startPick }) {
+  const ctx = { edit,T, t, setPhase, setMany, startPick };
+  const offsets = T.pickAt || ["boundary","pattern"].includes(T.id) ? [] : ["X","Y"].map(axis=>({
+    section:"Layout",key:"offset"+axis,label:axis==="X"?"Horizontal offset":"Vertical offset",
+    type:"slider",min:-90,max:90,step:0.1,unit:"%",hint:axis==="Y"?"Drag on the preview to reposition. Double-click to clear offsets.":""
+  }));
+  const curves = ["number","stats","gauge","compare","bars","ring"].includes(T.id) ? [{
+    section:"Animation",key:"countCurve",label:"Count easing",type:"segmented",options:[["classic","Ease out"],["smooth","S-curve"],["linear","Linear"]]
+  }] : [];
+  const all = [...T.controls,...offsets,...curves, ...TIMING_CONTROLS.filter(c=>T.id!=="pattern"||!["motionStyle","exitStyle"].includes(c.key)).map((c) => ({ ...c, section: "Animation" }))];
   const groups = SECTIONS.map((sec) => [sec, all.filter((c) => c.section === sec && (!c.showIf || c.showIf(s)))]).filter(([, cs]) => cs.length);
   const [tab, setTab] = useState(() => readJSON(KEY_TAB, "Content"));
   const [sec, cs] = groups.find(([g]) => g === tab) || groups[0];
@@ -3799,9 +4339,10 @@ function Inspector({ T, s, set, t, setPhase, setMany, startPick }) {
     requestAnimationFrame(() => { const b = document.getElementById("tab-" + next); if (b) b.focus(); });
   };
   return html`<div className="tabs" role="tablist" aria-label="Settings">${groups.map(([g]) =>
-      html`<button key=${g} id=${"tab-" + g} type="button" role="tab" aria-selected=${g === sec ? "true" : "false"} aria-controls="tab-panel" tabIndex=${g === sec ? 0 : -1} onClick=${() => pick(g)} onKeyDown=${onKey}>${g}</button>`)}</div>
+      html`<button key=${g} id=${"tab-" + g} type="button" role="tab" aria-selected=${g === sec ? "true" : "false"} aria-controls="tab-panel" tabIndex=${g === sec ? 0 : -1} onClick=${() => pick(g)} onKeyDown=${onKey}>${g==="Animation"?"Motion":g}</button>`)}</div>
     <div className="tab-panel" id="tab-panel" role="tabpanel" aria-labelledby=${"tab-" + sec}>
       ${cs.map((c) => html`<${Control} key=${c.key} c=${c} s=${s} set=${set} ctx=${ctx} />`)}
+      ${sec==="Content"&&T.id==="cinema"&&html`<div className="quick">Quick style</div>${T.controls.filter(c=>["face","ink","accentColor"].includes(c.key)&&(!c.showIf||c.showIf(s))).map(c=>html`<${Control} key=${c.key} c=${c} s=${s} set=${set} ctx=${ctx}/>`)}`}
       ${sec === "Animation" && html`<div className=${"readout" + (t.shortened ? " warn" : "")}>
         <span>${t.shortened ? "Hold shortened to keep the clip at 10 s" : "Clip length (max 10 s)"}</span>
         <b>${(t.total / FPS).toFixed(2)} s</b></div>
@@ -3821,7 +4362,7 @@ function Presets({ tid, s, presets, setPresets, apply, reset }) {
   const onSave = (e) => {
     e.preventDefault();
     const n = (name.trim() || String(TEMPLATES[tid].mainText(s) || TEMPLATES[tid].name).replace(/\*/g, "").replace(/\s+/g, " ").trim()).slice(0, 40);
-    setPresets((ps) => [...ps, { id: Date.now().toString(36), templateId: tid, name: n, settings: s }]);
+    setPresets((ps) => [...ps, { id: Date.now().toString(36), templateId: tid, name: n, settings: portableSettings(s) }]);
     setName(""); setNaming(false);
   };
   return html`<div>
@@ -3849,8 +4390,9 @@ const tc = (fr) => { const sec = Math.floor(fr / FPS), ff = fr % FPS; return `${
 function Timeline({ t, frame, player, setPhase }) {
   const ref = useRef(null);
   const [drag, setDrag] = useState(null);
-  const pct = (fr) => `${(fr / MAX_FRAMES) * 100}%`;
-  const frameAt = (x) => { const r = ref.current.getBoundingClientRect(); return Math.round(clamp((x - r.left) / r.width, 0, 1) * MAX_FRAMES); };
+  const scale=drag?.scale||Math.min(MAX_FRAMES,Math.ceil((t.total+3)/FPS)*FPS);
+  const pct = (fr) => `${(fr / scale) * 100}%`;
+  const frameAt = (x) => { const r = ref.current.getBoundingClientRect(); return Math.round(clamp((x - r.left) / r.width, 0, MAX_FRAMES/scale) * scale); };
   const apply = (kind, x) => {
     const fr = frameAt(x);
     if (kind === "seek") { if (player) { player.pause(); player.seekTo(clamp(fr, 0, t.total - 1)); } }
@@ -3862,10 +4404,10 @@ function Timeline({ t, frame, player, setPhase }) {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-    setDrag(kind);
+    setDrag({kind,scale});
     if (kind === "seek") apply("seek", e.clientX);
   };
-  const move = (e) => { if (!drag) return; e.stopPropagation(); apply(drag, e.clientX); };
+  const move = (e) => { if (!drag) return; e.stopPropagation(); apply(drag.kind, e.clientX); };
   const up = (e) => { if (!drag) return; e.stopPropagation(); setDrag(null); };
   const key = (kind, len) => (e) => {
     const d = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : 0;
@@ -3876,17 +4418,17 @@ function Timeline({ t, frame, player, setPhase }) {
   const segs = [["in", "In", 0, t.inF], ["hold", "Hold", t.inF, t.holdF]];
   if (t.outF > 0) segs.push(["out", "Out", t.inF + t.holdF, t.outF]);
   const fr = Math.min(frame, t.total - 1);
-  return html`<div className=${"timeline" + (drag && drag !== "seek" ? " resizing" : "")}>
-    <div className="tl-track" ref=${ref} onPointerDown=${down("seek")} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
+  return html`<div className=${"timeline" + (drag && drag.kind !== "seek" ? " resizing" : "")}>
+    <div className="tl-track" style=${{"--tick":pct(5)}} ref=${ref} onPointerDown=${down("seek")} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
       ${segs.map(([kind, label, start, len]) => html`<div key=${kind} className=${"tl-block " + kind} style=${{ left: pct(start), width: pct(len) }}>${label}<b>${(len / FPS).toFixed(2)}s</b></div>`)}
       <div className="tl-rest" style=${{ left: pct(t.total) }}></div>
-      ${segs.map(([kind, label, start, len]) => html`<div key=${"h-" + kind} className=${"tl-handle" + (drag === kind ? " active" : "")} style=${{ left: pct(start + len) }}
+      ${segs.map(([kind, label, start, len]) => html`<div key=${"h-" + kind} className=${"tl-handle" + (drag?.kind === kind ? " active" : "")} style=${{ left: pct(start + len) }}
         role="slider" tabIndex="0" aria-label=${`${label} length`} aria-valuemin="0" aria-valuemax=${MAX_FRAMES / FPS}
         aria-valuenow=${Number((len / FPS).toFixed(2))} aria-valuetext=${`${(len / FPS).toFixed(2)} seconds`} title=${`Drag to change the ${label.toLowerCase()} length`}
         onPointerDown=${down(kind)} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onKeyDown=${key(kind, len)}></div>`)}
       <div className="tl-playhead" style=${{ left: pct(fr) }}></div>
     </div>
-    <div className="tl-ticks" aria-hidden="true">${Array.from({ length: 11 }, (_, i) => html`<span key=${i} style=${{ left: `${i * 10}%` }}>${i}${i === 0 ? " s" : ""}</span>`)}</div>
+    <div className="tl-ticks" aria-hidden="true">${Array.from({ length: scale/FPS+1 }, (_, i) => html`<span key=${i} style=${{ left:pct(i*FPS) }}>${i}s</span>`)}</div>
   </div>`;
 }
 
@@ -3923,8 +4465,9 @@ function Transport({ player, t, loop, setLoop, setPhase }) {
   const step = (d) => { if (!player) return; player.pause(); player.seekTo(Math.max(0, Math.min(t.total - 1, player.getCurrentFrame() + d))); };
   return html`<div className="transport">
     <div className="transport-row">
+      <button type="button" className="btn ghost icon restart" aria-label="Replay" title="Replay" onClick=${()=>{if(player){player.seekTo(0);player.play()}}}>${icon("reset",17)}</button>
       <button type="button" className="btn primary icon" aria-label=${playing ? "Pause" : "Play"} title="Play / pause (Space)" onClick=${() => player && player.toggle()}><${Icon} d=${playing ? IC.pause : IC.play} size=${15} /></button>
-      <span className="tc"><b>${tc(fr)}</b> / ${tc(t.total)}</span>
+      <span className="tc"><b>${tc(fr)}</b><span> / </span>${tc(t.total)}</span>
       <span className="spacer"></span>
       <button type="button" className="btn ghost icon step" aria-label="Previous frame" title="Previous frame (←)" onClick=${() => step(-1)}><${Icon} d=${IC.prev} size=${15} /></button>
       <button type="button" className="btn ghost icon step" aria-label="Next frame" title="Next frame (→)" onClick=${() => step(1)}><${Icon} d=${IC.next} size=${15} /></button>
@@ -3934,7 +4477,7 @@ function Transport({ player, t, loop, setLoop, setPhase }) {
   </div>`;
 }
 
-function Stage({ w, h, inputProps, total, previewBg, safe, loop, setPlayer, pick, onPickAt, onPickCancel }) {
+function Stage({ edit,setMany,media,player,w, h, inputProps, total, previewBg, safe, loop, setPlayer, pick, onPickAt, onPickCancel }) {
   const ref = useRef(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -3944,13 +4487,40 @@ function Stage({ w, h, inputProps, total, previewBg, safe, loop, setPlayer, pick
     return () => ro.disconnect();
   }, []);
   const sc = box.w > 0 && box.h > 0 ? Math.min(box.w / w, box.h / h) : 0;
-  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const drag = useRef(null);
+  const [offset,preview]=useState(null);
+  const movable=!TEMPLATES[inputProps.templateId].pickAt&&!["boundary","pattern"].includes(inputProps.templateId);
+  const start=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    player?.pause();
+    drag.current={x:e.clientX,y:e.clientY,offsetX:inputProps.settings.offsetX,offsetY:inputProps.settings.offsetY};
+  };
+  const move=e=>{
+    const d=drag.current;
+    if(!d||!e.isPrimary)return;
+    const snap=n=>Math.abs(n)<.5 ? 0 : clamp(Math.round(n*10)/10,-90,90);
+    const delta={
+      offsetX:snap(d.offsetX+(e.clientX-d.x)*100/(w*sc)),
+      offsetY:snap(d.offsetY+(e.clientY-d.y)*100/(h*sc))
+    };
+    if(e.type==="pointerup"){
+      drag.current=null;preview(null);
+      if(delta.offsetX!==d.offsetX||delta.offsetY!==d.offsetY)setMany(delta);
+    } else preview(delta);
+  };
+  const activeProps=edit.draft?{...inputProps,settings:{...inputProps.settings,showText:false,points:[]}}:offset?{...inputProps,settings:{...inputProps.settings,...offset}}:inputProps;
   return html`<div className="viewport" ref=${ref}>
-    ${sc > 0 && html`<div className=${"frame bg-" + previewBg} style=${{ width: Math.floor(w * sc), height: Math.floor(h * sc) }}>
-      <${Player} ref=${setPlayer} component=${Root} inputProps=${inputProps} durationInFrames=${total} fps=${FPS}
-        compositionWidth=${w} compositionHeight=${h} style=${{ width: "100%", height: "100%" }}
-        loop=${loop} autoPlay=${!reduced} controls=${false} clickToPlay=${false} doubleClickToFullscreen=${false} spaceKeyToPlayOrPause=${false} />
+    ${sc > 0 && html`<div className=${"frame bg-" + (previewBg==="scene"&&["cinema","boundary","pattern"].includes(inputProps.templateId)?("warehouse"+(inputProps.templateId==="boundary"&&w<h?" portrait":"")):previewBg)} style=${{ width: Math.floor(w * sc), height: Math.floor(h * sc) }}>
+      ${previewBg==="local"&&media&&html`<${Footage} media=${media} player=${player}/>`}
+      <${Player} ref=${setPlayer} component=${Root} inputProps=${activeProps} durationInFrames=${total} fps=${FPS}
+        compositionWidth=${w} compositionHeight=${h} style=${{ width: "100%", height: "100%",visibility:edit.draft&&inputProps.settings.background==="transparent"?"hidden":"visible" }}
+        loop=${loop} autoPlay=${false} controls=${false} clickToPlay=${false} doubleClickToFullscreen=${false} spaceKeyToPlayOrPause=${false} />
       ${safe && html`<div className="safe" aria-hidden="true"><i style=${{ inset: "5%" }}></i><i style=${{ inset: "10%" }}></i></div>`}
+      ${edit.draft&&html`<${TraceLayer} edit=${edit} w=${w} h=${h} sc=${sc}/>`}
+      ${movable && html`<div className="move-layer" title="Drag to reposition · Double-click to reset position" onPointerDown=${start} onPointerMove=${move} onPointerUp=${move}
+        onPointerCancel=${()=>{drag.current=null;preview(null)}} onDoubleClick=${()=>setMany({offsetX:0,offsetY:0})}>
+        ${offset&&html`<span>X ${offset.offsetX}%　 Y ${offset.offsetY}%</span>`}</div>`}
       ${pick && html`<div className="pick-layer" onClick=${(e) => { const r = e.currentTarget.getBoundingClientRect(); onPickAt(((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h); }}>
         <div className="pick-hint" onClick=${(e) => e.stopPropagation()}><${Icon} d=${IC.pin} size=${14} /><span>${pick.label}</span><button type="button" className="btn ghost" onClick=${onPickCancel}>Cancel</button></div>
       </div>`}
@@ -4052,13 +4622,15 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
   const movReady = inApp && (desktop.access === "granted" || desktop.access === "prompt");
 
   const run = async (fmt) => {
+    const stillFrame=clamp(player?.getCurrentFrame()||0,0,t.total-1);
+    player?.pause();
     setBusy(true); setProgress(0); setMsg(null); setStage("Loading renderer…");
     const ac = new AbortController(); abortRef.current = ac;
     const d = desktop.api;
     const useFs = movReady;
     const stem = `${tid}-${slug(TEMPLATES[tid].mainText(s))}-${s.ratio.replace(":", "x")}`;
     try {
-      const wr = await import(WEB_RENDERER);
+      const wr = await renderer();
       const composition = { component: Root, durationInFrames: t.total, fps: FPS, width: w, height: h, id: "overlay" };
       const inputProps = { templateId: tid, settings: s };
       let blob = null, filename = null, savedPath = null, outDir = null, home = null;
@@ -4068,7 +4640,12 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
         await d.fs.mkdir(outDir, { recursive: true });
       }
 
-      if (fmt === "movweb") {
+      if(fmt==="png"){
+        setStage("Rendering frame…");
+        const [still]=await wr.renderFramesOnWeb({composition,inputProps,frames:[stillFrame],signal:ac.signal});
+        blob=await still.blob({format:"png"});
+        filename=`${stem}-frame-${stillFrame}.png`;
+      } else if (fmt === "movweb") {
         setStage("Loading the encoder…");
         const ff = await getFFmpeg();
         const names = [];
@@ -4211,12 +4788,13 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
           <button type="button" className="export-x" aria-label="Cancel export" title="Cancel" onClick=${() => abortRef.current && abortRef.current.abort()}>×</button>
         </div>`
       : html`<div className="split">
-          <button type="button" className="btn primary" title=${`Transparent ProRes 4444 · ${w} × ${h} · ${secs} s`} onClick=${() => go(movFmt)}><${Icon} d=${IC.download} size=${15} />Export .mov</button>
+          <button type="button" className="btn primary" title=${`${s.background==="transparent"?"Transparent":"With background"} ProRes 4444 · ${w} × ${h} · ${secs} s`} onClick=${() => go(movFmt)}><${Icon} d=${IC.download} size=${15} />Export .mov</button>
           <button type="button" className="btn primary caret" aria-label="More export formats" aria-haspopup="menu" aria-expanded=${menu ? "true" : "false"} onClick=${() => setMenu(!menu)}><${Icon} d=${IC.chevron} size=${14} /></button>
         </div>`}
     ${menu && !busy && html`<div className="pop-menu export-menu" role="menu">
-        <button type="button" role="menuitem" className="menu-item" onClick=${() => go(movFmt)}><b>Transparent .mov</b><span>ProRes 4444, for Premiere and CapCut</span></button>
+        <button type="button" role="menuitem" className="menu-item" onClick=${() => go(movFmt)}><b>${s.background==="transparent"?"Transparent .mov":"With background .mov"}</b><span>ProRes 4444, for Premiere and CapCut</span></button>
         <button type="button" role="menuitem" className="menu-item" onClick=${() => go("webm")}><b>WebM</b><span>Premiere can't read its transparency</span></button>
+        <button type="button" role="menuitem" className="menu-item" onClick=${()=>go("png")}><b>Current frame · PNG</b><span>${s.background==="transparent"?"Full resolution · transparent":"Full resolution · includes background"}</span></button>
       </div>`}
     ${msg && !busy && html`<div className=${"export-note" + (msg.neutral ? "" : msg.ok ? " ok" : " err")} role="status">
         <span>${msg.text}</span>
@@ -4237,18 +4815,47 @@ function FormatTools({ s, set, setMany }) {
     window.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); };
   }, [open]);
-  const none = s.background !== "colour";
+  const none=s.background==="transparent", image=s.background==="image", patterned=s.background==="pattern";
   const choose = (patch) => { setOpen(false); setMany(patch); };
+  const file=useRef(),[error,warn]=useState(""),[loading,busy]=useState(false);
+  async function upload(e){
+    const selected=e.target.files[0];
+    if(!selected)return;
+    e.target.value="";warn("");busy(true);
+    try{
+      const photo=await loadPhoto(selected);
+      setMany({background:"image",photo,fit:"cover",zoom:100,cropX:50,cropY:50,dim:0});
+      setOpen(true);
+    }catch{warn("Could not open this file. Try a PNG, JPEG or WebP image.");setOpen(true)}
+    finally{busy(false)}
+  }
+  const label=none?"Transparent":image?"Image":patterned?"Pattern":swatchName(s.bgColor);
   return html`<div className="format-tools">
     <div className="seg small" role="group" aria-label="Aspect ratio">${[["16:9", "Landscape"], ["9:16", "Portrait"]].map(([val, name]) =>
-      html`<button key=${val} type="button" aria-pressed=${s.ratio === val ? "true" : "false"} title=${name} onClick=${() => set("ratio", val)}>${val}</button>`)}</div>
+      html`<button key=${val} type="button" aria-pressed=${s.ratio === val ? "true" : "false"} title=${name} onClick=${() => set("ratio", val)}>${icon(val==="16:9"?"landscape":"portrait",15)}${name==="Portrait"?"9:16":"16:9"}</button>`)}</div>
     <div className="bg-pick" ref=${ref}>
-      <button type="button" className="btn bg-btn" aria-haspopup="menu" aria-expanded=${open ? "true" : "false"} title="Background in the export" onClick=${() => setOpen(!open)}>
-        <span className=${"bg-dot" + (none ? " none" : "")} style=${none ? null : { background: hex(s.bgColor) }}></span>${none ? "No background" : swatchName(s.bgColor)}<${Icon} d=${IC.chevron} size=${13} /></button>
-      ${open && html`<div className="pop-menu bg-menu" role="menu" aria-label="Background in the export">
-        <div className="menu-head">Background in the export</div>
-        <button type="button" role="menuitemradio" aria-checked=${none ? "true" : "false"} className="menu-item bg-item" onClick=${() => choose({ background: "transparent" })}><span className="bg-dot none"></span>None (transparent)</button>
-        ${SWATCHES.map((sw) => html`<button key=${sw.id} type="button" role="menuitemradio" aria-checked=${!none && s.bgColor === sw.id ? "true" : "false"} className="menu-item bg-item" onClick=${() => choose({ background: "colour", bgColor: sw.id })}><span className="bg-dot" style=${{ background: sw.hex }}></span>${sw.name}</button>`)}
+      <input ref=${file} type="file" hidden accept="image/jpeg,image/png,image/webp,image/avif,image/svg+xml" aria-label="Upload export background" onChange=${upload}/>
+      <button type="button" className="btn bg-btn" aria-haspopup="menu" aria-expanded=${open} title="Background in the export" aria-label=${"Export background · "+label} onClick=${()=>setOpen(!open)}>
+        <span className="bg-caption">Background</span>${image?icon("image",15):html`<span className=${"bg-dot"+(none?" none":"")} style=${none?null:{background:hex(patterned?s.patternBg:s.bgColor)}}/>`}${label}${icon("chevron",13)}</button>
+      ${open&&html`<div className="pop-menu bg-menu export-bg" role="menu" aria-label="Background in the export">
+        <div className="menu-head">Included in PNG and video</div>
+        <button role="menuitemradio" aria-checked=${none} className="menu-item bg-item" onClick=${()=>choose({background:"transparent"})}><span className="bg-dot none"/>None (transparent)</button>
+        <button role="menuitem" disabled=${loading} className="menu-item bg-item" onClick=${()=>file.current.click()}>${icon("image",15)}${loading?"Opening…":image?"Replace image…":"Upload image…"}</button>
+        ${error&&html`<div role="alert" className="hint">${error}</div>`}
+        ${!image&&photos.has(s.photo)&&html`<button className="menu-item bg-item" onClick=${()=>choose({background:"image"})}>Use previous image</button>`}
+        ${image&&html`<div className="photo-settings">
+          <span className="file-name">${photos.get(s.photo).name}</span>
+          <${Control} s=${s} set=${set} c=${{type:"segmented",key:"fit",label:"Framing",options:[["cover","Fill"],["contain","Fit"]]}}/>
+          ${[["zoom","Zoom",100,250],["cropX","Horizontal",0,100],["cropY","Vertical",0,100],["dim","Darken",0,90]].map(([key,name,min,max])=>
+            html`<${Control} key=${key} s=${s} set=${set} c=${sliderField("",key,name,min,max)}/>`)}
+          <div className="hint">Images stay on this device. Reload the image after reopening the editor or a preset.</div>
+          <button className="btn primary" onClick=${()=>setOpen(false)}>Done</button>
+        </div>`}
+        <div className="menu-head">Brand pattern</div>
+        <${PatternColours} value=${patterned?s.patternBg:null} change=${key=>choose({background:"pattern",patternBg:key})}/>
+        <div className="menu-head">Solid colour</div>
+        <div className="swatches" role="radiogroup" aria-label="Solid colour">${SWATCHES.map(sw=>html`<button key=${sw.id} title=${sw.name} aria-label=${sw.name} className="sw" role="radio" aria-checked=${s.background==="colour"&&sw.id===s.bgColor}
+          onClick=${()=>choose({background:"colour",bgColor:sw.id})} style=${{background:sw.hex}}/>`)}</div>
       </div>`}
     </div>
   </div>`;
@@ -4256,24 +4863,157 @@ function FormatTools({ s, set, setMany }) {
 
 /* ------------------------------------------------------------------ app */
 
-function App() {
+Object.assign(IC,{
+  search:'<circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/>',
+  bookmark:'<path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5Z"/>',
+  undo:'<path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-3"/>',
+  redo:'<path d="m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12h3"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m21 15-5-5L6 20"/>',
+  expand:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  sliders:'<path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',
+  check:'<path d="m4 12 5 5L20 6"/>',
+  star:'<path d="m12 2 3 6.5 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-5 7-1Z"/>',
+  landscape:'<rect x="2" y="5" width="20" height="14" rx="2"/>',
+  portrait:'<rect x="5" y="2" width="14" height="20" rx="2"/>'
+});
+const icon=(id,size=16)=>html`<${Icon} d=${IC[id]} size=${size}/>`;
+const galleryOrder="pattern cinema changing boundary badge number quote chapter ring title bars callout caption stats lines type tag compare clock points steps gauge endcard citywheel flight pins".split(" ");
+const poster={
+  changing:'Fulfilment that<br><i>scales.</i>',
+  boundary:'<svg viewBox="0 0 120 64"><polygon points="7,19 85,9 111,19 23,36" stroke="white" fill="#2f63387a" stroke-width="1.4"/><text x="60" y="52" fill="white" font-size="11" text-anchor="middle">250,000 sq ft</text></svg>',
+  pattern:'<div class="pattern-poster"></div>',
+  cinema:'<small>NORTHAMPTON, UK</small>Inside <i>fulfilment</i>',
+  badge:'<div class="sample-badge">Sophie Jansen<small>Head of Operations</small></div>',
+  number:'98<span>%</span><small>On-time delivery</small>',
+  quote:'<em>“</em><i>Make it count.</i><small>Alex Morgan</small>',
+  chapter:'<span>01</span> <i>Origins</i>',
+  ring:'<b class="sample-ring">86%</b>',
+  title:'Fulfilment that<br><i>scales</i> with you.',
+  bars:'<div class="sample-bars"><b></b><b></b><b></b><b></b><b></b></div>',
+  callout:'<sup>◉ ╱―</sup>Oslo',
+  caption:'This is <span>bold.</span>',
+  stats:'24k　<span>2.5×</span><small>Orders　　　　 Sales</small>',
+  type:'New chapter<span>▍</span>',tag:'<span>●</span> London, UK',compare:'48% <span>vs</span> 64%',
+  clock:'<small>STARTING IN</small>00:05',points:'<span>✓</span> Pick<br><span>✓</span> Pack<br><span>✓</span> Ship',
+  steps:'① ── ② ── ③',endcard:'Get started<small>Learn more →</small>',citywheel:'<small>Berlin</small>Amsterdam<small>London</small>'
+};
+function Library({tid,onChoose}){
+  const patternThumb=useMemo(()=>patternArt(360,204,"mint",39,false).image.toDataURL(),[]);
+  const [query,search]=useState(""),[group,filter]=useState("All"),[hover,setHover]=useState("");
+  const [stars,save]=useState(()=>readJSON("studio:stars",[]).filter(id=>TEMPLATES[id]));
+  const visible=galleryOrder.filter(id=>(group==="All"||group==="Favourites"&&stars.includes(id)||TEMPLATE_GROUPS.some(([g,ids])=>g===group&&ids.includes(id)))&&
+    (TEMPLATES[id].name+" "+TEMPLATES[id].desc).toLowerCase().includes(query.trim().toLowerCase()));
+  const timer=useRef();
+  function peek(id){
+    clearTimeout(timer.current); setHover("");
+    if(id&&!matchMedia("(prefers-reduced-motion: reduce)").matches) timer.current=setTimeout(()=>setHover(id),320);
+  }
+  return html`<div className="library">
+    <div className="panel-heading">${icon("grid",17)} Templates <span className="total">${visible.length}</span></div>
+    <div className="search">${icon("search")}<input type="search" placeholder="Search templates" aria-label="Search templates" value=${query} onChange=${e=>search(e.target.value)}/></div>
+    <div className="filter"><select className="select" aria-label="Category" value=${group} onChange=${e=>filter(e.target.value)}>
+      <option value="All">All categories</option>${TEMPLATE_GROUPS.map(([g])=>html`<option key=${g}>${g}</option>`)}<option>Favourites</option></select>
+      <button className="btn icon" aria-label="Favourites" title="Favourites" aria-pressed=${group==="Favourites"} onClick=${()=>filter(group==="Favourites"?"All":"Favourites")}>${icon("star")}</button>
+    </div>
+    <div className="gallery" key=${group+query}>${visible.map(id=>{
+      const T=TEMPLATES[id], active=tid===id, marked=stars.includes(id);
+      const s=settingsFor(id), preview=hover===id&&!T.pickAt;
+      return html`<div className="tile" key=${id} onMouseEnter=${()=>peek(id)} onMouseLeave=${()=>peek("")}>
+        <button className="tpl" aria-current=${active} title=${T.desc} onClick=${()=>onChoose(id)}>
+          <div className=${"art art-"+id} style=${id==="pattern"?{"--tile":"url("+patternThumb+")"}:null}>
+          ${preview?html`<div className="mini"><${Player} component=${Root} inputProps=${{templateId:id,settings:s}} durationInFrames=${timing(T,s).total} compositionWidth=${1920} compositionHeight=${1080} fps=${FPS} autoPlay loop controls=${false} style=${{width:"100%",height:"100%"}}/></div>`:
+            html`<div className="poster" aria-hidden="true" dangerouslySetInnerHTML=${{__html:poster[id]||T.thumb}}/>`}
+          </div><div className="name">${T.name}</div>
+        </button>
+        <button className="star" title=${marked?"Remove favourite":"Add favourite"} aria-label=${"Favourite "+T.name} aria-pressed=${marked} onClick=${()=>{
+          const next=marked?stars.filter(k=>k!==id):[...stars,id];save(next);writeJSON("studio:stars",next);
+        }}>${icon("star",13)}</button>
+      </div>`;
+    })}
+    ${!visible.length&&html`<div className="empty">${group==="Favourites"&&!stars.length?"Star a template to keep it here.":"No matching templates."}</div>`}
+    </div></div>`;
+}
+
+function Backdrop({tid,value,onChange,media,setMedia,setMany}){
+  const [open,show]=useState(false), ref=useRef(null),file=useRef(null);
+  useOutside(ref,()=>show(false),open);
+  const items={scene:["cinema","boundary","pattern"].includes(tid)?"Warehouse":"Landscape",dark:"Dark",light:"Light",alpha:"Checkerboard",...(media?{local:"My footage"}:{})};
+  return html`<div className="bg-pick" ref=${ref}>
+    <button className="btn" aria-expanded=${open} onClick=${()=>show(!open)} title="Preview backdrop only, never exported">${icon("image",15)}Backdrop${icon("chevron",13)}</button>
+    <input ref=${file} hidden type="file" accept="image/*,video/*" onChange=${e=>{
+      const f=e.target.files[0]; if(!f)return;
+      setMedia({file:f,url:URL.createObjectURL(f),video:f.type.startsWith("video/")});onChange("local");show(false);e.target.value="";
+    }}/>
+    ${open&&html`<div className="pop-menu bg-menu">
+      <div className="menu-head">Preview only</div>
+      ${Object.entries(items).map(([id,name])=>html`<button key=${id} className="menu-item bg-item" aria-checked=${value===id} onClick=${()=>{onChange(id);show(false)}}>${name}</button>`)}
+      <button className="menu-item bg-item" onClick=${()=>file.current.click()}>${icon("plus")}Load image or video</button>
+      ${value==="local"&&media?.file&&!media.video&&html`<button className="menu-item bg-item" onClick=${async()=>{
+        try{
+          const photo=await loadPhoto(media.file);
+          setMany({photo,background:"image",fit:"cover",zoom:100,cropX:50,cropY:50,dim:0});
+          show(false);
+        }catch{alert("This image could not be loaded. Try a PNG, JPEG or WebP.")}
+      }}>${icon("image",15)}Include image in export</button>`}
+    </div>`}
+  </div>`;
+}
+function Footage({media,player}){
+  const ref=useRef(null);
+  useEffect(()=>{
+    const v=ref.current;
+    if(!v||!player)return;
+    const sync=()=>{
+      if(!v.duration)return;
+      const time=player.getCurrentFrame()/FPS%v.duration;
+      if(!player.isPlaying()||Math.abs(v.currentTime-time)>.14)v.currentTime=time;
+      if(player.isPlaying())v.play().catch(()=>{});else v.pause();
+    };
+    const events=["play","pause","seeked","frameupdate","ended"];
+    v.onloadedmetadata=sync;events.forEach(e=>player.addEventListener(e,sync));sync();
+    return ()=>events.forEach(e=>player.removeEventListener(e,sync));
+  },[media,player]);
+  const error=()=>alert("Could not load this backdrop. Try a browser-compatible image or video.");
+  return media.video?html`<video className="footage" ref=${ref} src=${media.url} muted playsInline loop onError=${error}/>`:html`<img className="footage" src=${media.url} alt="" onError=${error}/>`;
+}
+
+function App({ fonts }) {
   const saved = useMemo(() => readJSON(KEY_STATE, {}), []);
-  const [tid, setTid] = useState(TEMPLATES[saved.templateId] ? saved.templateId : "title");
-  const [all, setAll] = useState(saved.settings && typeof saved.settings === "object" ? saved.settings : {});
+  const [tid, setTid] = useState(TEMPLATES[saved.templateId] ? saved.templateId : "cinema");
+  const [all, updateAll] = useState(saved.settings && typeof saved.settings === "object" ? saved.settings : {});
+  const [past,savePast]=useState([]),[future,saveFuture]=useState([]);
+  useEffect(()=>{
+    const ids=new Set([all,...past.map(e=>e.all),...future.map(e=>e.all)].flatMap(a=>Object.values(a).map(v=>v?.photo)));
+    for(const key of photos.keys())if(!ids.has(key))photos.delete(key);
+  },[all,past,future]);
+  const lastEdit=useRef({});
+  function setAll(change){
+    const now=performance.now(), target=document.activeElement;
+    if(lastEdit.current.target!==target||lastEdit.current.tid!==tid||now-lastEdit.current.time>550||!target.matches("input,textarea")){
+      savePast(p=>[...p.slice(-59),{all,tid}]);
+    }
+    lastEdit.current={target,time:now,tid};saveFuture([]);updateAll(change);
+  }
+  function historyStep(redo){
+    const stack=redo?future:past, item=stack.at(-1);if(!item)return;
+    (redo?savePast:saveFuture)(a=>[...a,{all,tid:item.tid}]);
+    (redo?saveFuture:savePast)(stack.slice(0,-1));
+    lastEdit.current={};updateAll(item.all);setTid(item.tid);
+  }
   const [presets, setPresets] = useState(() => { const p = readJSON(KEY_PRESETS, []); return Array.isArray(p) ? p : []; });
-  const [previewBg, setPreviewBg] = useState(["dark", "light"].includes(saved.previewBg) ? saved.previewBg : "dark");
+  const [previewBg, setPreviewBg] = useState(["dark","light","alpha","scene"].includes(saved.previewBg) ? saved.previewBg : "scene");
   const [safe, setSafe] = useState(false);
   const [loop, setLoop] = useState(true);
   const [player, setPlayer] = useState(null);
-  const fonts = useFontStatus();
   const desktop = useDesktop();
 
   const T = TEMPLATES[tid];
   const s = useMemo(() => settingsFor(tid, all[tid]), [tid, all]);
   const t = useMemo(() => timing(T, s), [T, s]);
   const [w, h] = RATIOS[s.ratio] || RATIOS["16:9"];
-  const set = useCallback((k, v) => setAll((a) => ({ ...a, [tid]: { ...(a[tid] || {}), [k]: v } })), [tid]);
-  const setMany = useCallback((patch) => setAll((a) => ({ ...a, [tid]: { ...(a[tid] || {}), ...patch } })), [tid]);
+  const set = useCallback((k, v) => setAll((a) => ({ ...a, [tid]: { ...(a[tid] || {}), [k]: v } })), [tid,all]);
+  const setMany = useCallback((patch) => setAll((a) => ({ ...a, [tid]: { ...(a[tid] || {}), ...patch } })), [tid,all]);
   /* One phase length in frames, from a timeline handle or the In slider. Later phases move along; the clip stays within 10 s. */
   const setPhase = (kind, frames) => {
     if (kind === "in") {
@@ -4287,9 +5027,9 @@ function App() {
   };
   const inputProps = useMemo(() => ({ templateId: tid, settings: s }), [tid, s]);
 
-  useEffect(() => { const id = setTimeout(() => writeJSON(KEY_STATE, { templateId: tid, settings: all, previewBg }), 250); return () => clearTimeout(id); }, [tid, all, previewBg]);
+  useEffect(() => { const id = setTimeout(() => writeJSON(KEY_STATE, { templateId: tid, settings: Object.fromEntries(Object.entries(all).map(([k,v])=>[k,portableSettings(v)])), previewBg }), 250); return () => clearTimeout(id); }, [tid, all, previewBg]);
   useEffect(() => { writeJSON(KEY_PRESETS, presets); }, [presets]);
-  useEffect(() => { if (player) player.seekTo(0); }, [tid]);
+  useEffect(()=>{if(player&&!player.isPlaying())player.seekTo(Math.min(t.inF,t.total-1));},[player,tid]);
   /* Pick on the map: the next click on the preview becomes a place (map templates only). */
   const [pick, setPick] = useState(null);
   const startPick = useCallback((label, apply) => { if (player) player.pause(); setPick({ label, apply }); }, [player]);
@@ -4303,60 +5043,113 @@ function App() {
   const onPickAt = (x, y) => {
     if (!pick || !T.pickAt) { setPick(null); return; }
     const ll = T.pickAt(s, x, y, player ? player.getCurrentFrame() : 0, w, h, t);
+    if(!ll)return;
     pick.apply(Math.round(ll.lat * 10000) / 10000, Math.round(ll.lng * 10000) / 10000);
     setPick(null);
   };
 
-  const fontsOk = fonts && fonts.serif && fonts.sans;
-  const missing = fonts ? [!fonts.serif && "P22 Mackinac Pro", !fonts.sans && "Helvetica Neue"].filter(Boolean) : [];
+  const fontsOk = fonts.serif && fonts.sans;
+  const fontStatus = !fonts.serif ? "Mackinac unavailable" : fonts.sans ? "Brand fonts ready" : "Mackinac ready";
+  const fontDetails = [
+    fonts.serif ? "Mackinac is bundled with Overlay Studio. All four weights and their italics are loaded."
+      : "Some bundled Mackinac files failed to load. Reload before exporting to avoid fallback fonts.",
+    fonts.sans ? "Helvetica Neue is available on this device."
+      : "Helvetica Neue is missing on this device. Sans-serif text uses a fallback."
+  ].join(" ");
 
-  return html`<div className="shell">
+  const changeSetting=(key,value)=>{
+    set(key,value);
+    if(player&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&
+      (["exitStyle","motionStyle","badgeRise","entrance","countCurve","digitStyle"].includes(key)||tid==="pattern"&&["direction","treatment"].includes(key))){
+      player.seekTo(key==="exitStyle"?Math.max(0,t.exitStart-6):0);
+      player.play();
+    }
+  };
+  const [draft,update]=useState(null), refFile=useRef();
+  useEffect(()=>{update(null)},[tid,s.ratio]);
+  const edit={
+    draft:tid==="boundary"?draft:null,update,
+    begin:empty=>{player?.pause();update(empty?[]:roofCorners(s))},
+    finish:points=>{
+      if(points.length<3)return;
+      set("points",points);update(null);player?.pause();player?.seekTo(t.inF);
+    },
+    load:()=>refFile.current.click()
+  };
+  const [media,setMedia]=useState(null),[focus,expand]=useState(false);
+  useEffect(()=>()=>{if(media)URL.revokeObjectURL(media.url)},[media]);
+  const [showPresets,togglePresets]=useState(false),presetRef=useRef();
+  useOutside(presetRef,()=>togglePresets(false),showPresets);
+  const [fontInfo,showFonts]=useState(false),fontRef=useRef();
+  useOutside(fontRef,()=>showFonts(false),fontInfo);
+  useEffect(()=>{
+    const key=e=>{
+      if(e.key==="Escape"){update(null);expand(false); togglePresets(false);showFonts(false)}
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){
+        e.preventDefault(); historyStep(e.shiftKey);
+      }
+    };
+    window.addEventListener("keydown",key); return ()=>window.removeEventListener("keydown",key);
+  });
+  function choose(id){
+    setTid(id);
+    if(player){
+      if(matchMedia("(prefers-reduced-motion: reduce)").matches) player.pause();
+      else {player.seekTo(0);player.play();}
+    }
+  }
+  const reset=()=>setAll(a=>({...a,[tid]:{}}));
+  return html`<div className=${"shell"+(focus?" focus":"")}>
     <header className="top">
-      <div className="brand"><span className="brand-mark" aria-hidden="true"></span>Overlay Studio</div>
-      <span className="crumb">/ ${T.name}</span>
+      <div className="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="currentColor" d="M2 9 16 2l14 7-14 7z"/><path fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" d="m3 16 13 6.5L29 16M3 23l13 6.5L29 23"/>
+      </svg>Overlay Studio</div>
+      <span className="tool-sep"></span>
+      <button className="btn ghost icon" disabled=${!past.length} aria-label="Undo" title="Undo (Ctrl / Cmd Z)" onClick=${()=>historyStep(false)}>${icon("undo",17)}</button>
+      <button className="btn ghost icon" disabled=${!future.length} aria-label="Redo" title="Redo (Ctrl / Cmd Shift Z)" onClick=${()=>historyStep(true)}>${icon("redo",17)}</button>
       <span className="spacer"></span>
-      ${fonts && html`<span className=${"chip " + (fontsOk ? "ok" : "warn")} title=${fontsOk ? "P22 Mackinac Pro and Helvetica Neue are installed on this computer" : "Missing: " + missing.join(", ")}>
-        <span className="dot"></span><span className="chip-text">${fontsOk ? "Brand fonts ready" : `${missing.join(" and ")} missing`}</span></span>`}
-      <${ExportPanel} tid=${tid} s=${s} t=${t} w=${w} h=${h} player=${player} desktop=${desktop} />
+      <div className="font-info" ref=${fontRef}>
+        <button className="btn ghost" title=${fontDetails} aria-expanded=${fontInfo} onClick=${()=>showFonts(!fontInfo)}><span className=${"indicator"+(fontsOk?" ok":"")}></span>${fontStatus}${icon("chevron",12)}</button>
+        ${fontInfo&&html`<div className="pop-menu">${fontDetails}</div>`}
+      </div>
+      <div className="preset-wrap" ref=${presetRef}>
+        <button className="btn" aria-label="Presets" aria-expanded=${showPresets} onClick=${()=>togglePresets(!showPresets)}>${icon("bookmark",15)}<span>Presets</span></button>
+        ${showPresets&&html`<div className="pop-menu"><${Presets} tid=${tid} s=${s} presets=${presets} setPresets=${setPresets}
+          apply=${p=>{setAll(a=>({...a,[tid]:{...p.settings}}));togglePresets(false)}} reset=${reset}/></div>`}
+      </div>
+      ${edit.draft?html`<button className="btn primary" disabled=${draft.length<3} onClick=${()=>edit.finish(draft)}>Finish outline</button>`:html`<${ExportPanel} tid=${tid} s=${s} t=${t} w=${w} h=${h} player=${player} desktop=${desktop} />`}
     </header>
-
-    <aside className="left" aria-label="Templates and presets">
-      <div>
-        <div className="rail-head"><span>Templates</span></div>
-        ${TEMPLATE_GROUPS.map(([group, ids]) => html`<div key=${group} className="tpl-group"><div className="tpl-group-head">${group}</div>
-        <div className="tpl-list">${ids.map((id) => { const X = TEMPLATES[id]; return html`<button key=${id} type="button" className="tpl" aria-current=${tid === id ? "true" : "false"} onClick=${() => setTid(id)}>
-          <span className="thumb" dangerouslySetInnerHTML=${{ __html: X.thumb }}></span>
-          <span><span className="name">${X.name}</span><br /><span className="desc">${X.desc}</span></span></button>`; })}</div></div>`)}
-      </div>
-      <${Presets} tid=${tid} s=${s} presets=${presets} setPresets=${setPresets}
-        apply=${(p) => setAll((a) => ({ ...a, [tid]: { ...p.settings } }))}
-        reset=${() => setAll((a) => ({ ...a, [tid]: {} }))} />
-      ${fonts && !fontsOk && html`<div className="note warn"><b>${missing.join(" and ")} not found.</b> Previews and exports use the fonts installed on this computer. Activate P22 Mackinac Pro in the Creative Cloud app under Fonts, then reload this page.</div>`}
-      <div className="note">Edit any field on the right and the preview updates straight away. <b>Space</b> plays and pauses, <b>← →</b> step one frame.</div>
-    </aside>
-
+    <aside className="left" aria-label="Templates"><${Library} tid=${tid} onChoose=${choose}/></aside>
     <main className="stage">
+      <input hidden ref=${refFile} type="file" accept="image/*,video/*" aria-label="Warehouse reference" onChange=${e=>{
+        const file=e.target.files[0];if(!file)return;
+        setMedia({file,url:URL.createObjectURL(file),video:file.type.startsWith("video/")});setPreviewBg("local");
+        if(s.background!=="transparent")set("background","transparent");
+        e.target.value="";
+      }}/>
       <div className="stage-bar">
-        <div className="stage-title"><strong>${T.name}</strong><span>${w} × ${h} · 25 fps · ${(t.total / FPS).toFixed(1)} s</span></div>
-        <div className="stage-tools">
-          <${FormatTools} s=${s} set=${set} setMany=${setMany} />
-          <span className="tool-sep" aria-hidden="true"></span>
-          <div className="seg small" role="group" aria-label="Preview backdrop" title="Preview backdrop only, not exported">${[["dark", "Dark"], ["light", "Light"]].map(([id, lab]) =>
-            html`<button key=${id} type="button" aria-pressed=${previewBg === id ? "true" : "false"} onClick=${() => setPreviewBg(id)}>${lab}</button>`)}</div>
-          <button type="button" className="btn icon" aria-pressed=${safe ? "true" : "false"} aria-label="Safe area guides" title="Safe area guides (5% and 10%)" onClick=${() => setSafe(!safe)}><${Icon} d=${IC.safe} size=${15} /></button>
-        </div>
+        <div className="stage-title"><strong>${T.name}</strong></div>
+        <div className="stage-tools"><${FormatTools} s=${s} set=${set} setMany=${setMany}/></div>
       </div>
-      <${Stage} w=${w} h=${h} inputProps=${inputProps} total=${t.total} previewBg=${previewBg} safe=${safe} loop=${loop} setPlayer=${setPlayer} pick=${pick} onPickAt=${onPickAt} onPickCancel=${() => setPick(null)} />
-      <${Transport} player=${player} t=${t} loop=${loop} setLoop=${setLoop} setPhase=${setPhase} />
+      <${Stage} edit=${edit} setMany=${setMany} w=${w} h=${h} inputProps=${inputProps} total=${t.total} previewBg=${previewBg} media=${media} player=${player} safe=${safe} loop=${loop} setPlayer=${setPlayer} pick=${pick} onPickAt=${onPickAt} onPickCancel=${()=>setPick(null)}/>
+      <div className="view-tools">
+        ${s.background!=="transparent"?html`<button className="btn" onClick=${()=>set("background","transparent")}>Remove export background</button>`:html`<${Backdrop} tid=${tid} value=${previewBg} onChange=${setPreviewBg} media=${media} setMedia=${setMedia} setMany=${setMany}/>`}
+        <span className="meta">${w} × ${h}　·　25 fps</span>
+        <button className="btn ghost icon" aria-pressed=${safe} aria-label="Safe area guides" title="Safe area guides (5% and 10%)" onClick=${()=>setSafe(!safe)}>${icon("safe",18)}</button>
+        <button className="btn ghost icon" aria-pressed=${focus} aria-label="Focus mode" title="Toggle focus mode (Esc to leave)" onClick=${()=>expand(!focus)}>${icon("expand",17)}</button>
+      </div>
+      <${Transport} player=${player} t=${t} loop=${loop} setLoop=${setLoop} setPhase=${setPhase}/>
     </main>
-
     <aside className="right" aria-label="Settings">
-      <div className="scroll"><${Inspector} key=${tid} T=${T} s=${s} set=${set} t=${t} setPhase=${setPhase} setMany=${setMany} startPick=${startPick} /></div>
+      <div className="panel-heading">${icon("sliders",17)} Properties
+        <button className="btn ghost icon" title="Reset template (can be undone)" aria-label="Reset template" onClick=${reset}>${icon("reset")}</button>
+      </div>
+      <div className="scroll" key=${tid}><${Inspector} edit=${edit} T=${T} s=${s} set=${changeSetting} t=${t} setPhase=${setPhase} setMany=${setMany} startPick=${startPick}/></div>
     </aside>
   </div>`;
 }
 
-createRoot(document.getElementById("app")).render(html`<${App} />`);
+createRoot(document.getElementById("app")).render(html`<${App} fonts=${(await Promise.all([loadBrandFonts(),loadPatterns()]))[0]} />`);
 </script>
 
 </body>
