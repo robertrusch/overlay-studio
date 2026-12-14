@@ -3604,6 +3604,7 @@ Object.assign(TEMPLATES,{
 /* Brand shapes ------------------------------------------------------------ */
 /* Magenta square, diamond and circle from the brand eyebrow; the square and diamond have slightly rounded corners. */
 const SHAPE_ROUND = 0.16; /* corner radius as a share of the side */
+const PICTURE_ROUND = 0.08; /* pictures in a square or diamond get softer, smaller corners */
 const SHAPE_OPTIONS = [["square","Square"],["diamond","Diamond"],["circle","Circle"]];
 const shapeRadius = (kind, size) => kind === "circle" ? "50%" : size * SHAPE_ROUND;
 /* One shape, centred on its own box. The diamond is a rotated square at 78%, so all three look the same size. */
@@ -3779,8 +3780,8 @@ function ShapeImage({ photo, kind, size }) {
     ctx.save();
     ctx.beginPath();
     if (kind === "circle") ctx.arc(px / 2, px / 2, px / 2, 0, Math.PI * 2);
-    else if (kind === "diamond") { const sd = px / Math.SQRT2; ctx.translate(px / 2, px / 2); ctx.rotate(Math.PI / 4); ctx.roundRect(-sd / 2, -sd / 2, sd, sd, sd * SHAPE_ROUND); ctx.setTransform(1, 0, 0, 1, 0, 0); }
-    else ctx.roundRect(0, 0, px, px, px * SHAPE_ROUND);
+    else if (kind === "diamond") { const sd = px / Math.SQRT2; ctx.translate(px / 2, px / 2); ctx.rotate(Math.PI / 4); ctx.roundRect(-sd / 2, -sd / 2, sd, sd, sd * PICTURE_ROUND); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+    else ctx.roundRect(0, 0, px, px, px * PICTURE_ROUND);
     ctx.clip();
     const img = ph.img, f = Math.max(px / img.naturalWidth, px / img.naturalHeight);
     ctx.imageSmoothingQuality = "high";
