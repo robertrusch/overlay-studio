@@ -319,7 +319,8 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   *, *::before, *::after { transition: none !important; }
 }
 </style>
-<link rel="stylesheet" href="studio.css">
+<!-- Bump ?v= whenever studio.css changes, so a cached copy never meets a newer page. -->
+<link rel="stylesheet" href="studio.css?v=2026-12-14b">
 <div id="app"><div class="boot">Loading Overlay Studio…</div></div>
 
 <script>
@@ -3758,6 +3759,34 @@ function TrailTemplate({ s, f, w, h, t }) {
 /* A big list that steps from word to word: the word in the middle takes the highlight colour and a
    brand shape, the rest fade and blur. Each word can bring in its own picture. */
 function focusWords(s) { return String(s.words || "").split("\n").map(v => v.trim()).filter(Boolean).slice(0, 16); }
+/* A word's picture: the one set for it ("" means none on purpose), else a fulfilment centre's own photo. */
+const pictureFor = (s, word) => Object.hasOwn(s.photos || {}, word) ? s.photos[word] : CENTRE_PHOTOS[word] || "";
+/* The picture square in a Focus list row: click to add or replace, × to take the picture off. */
+function PictureCell({ row, update }) {
+  const file = useRef(), canvas = useRef();
+  const id = row.photo === undefined ? CENTRE_PHOTOS[row.word.trim()] || "" : row.photo;
+  const ph = id ? photos.get(id) : null;
+  useLayoutEffect(() => {
+    const c = canvas.current;
+    if (!c || !ph) return;
+    const g = c.getContext("2d"), img = ph.img, k = Math.max(52 / img.naturalWidth, 52 / img.naturalHeight);
+    g.clearRect(0, 0, 52, 52);
+    g.drawImage(img, (52 - img.naturalWidth * k) / 2, (52 - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+  }, [ph]);
+  const onFile = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { update({ photo: await loadPhoto(f) }); } catch { alert("That file couldn't be read as an image."); }
+  };
+  const name = row.word.trim() || "this word";
+  return html`<span className="pic-cell">
+    <input ref=${file} type="file" hidden accept="image/jpeg,image/png,image/webp,image/avif" onChange=${onFile} />
+    <button type="button" className=${"pic-thumb" + (ph ? " has-pic" : "")} title=${ph ? "Replace the picture" : "Add a picture"}
+      aria-label=${(ph ? "Replace the picture for " : "Add a picture for ") + name} onClick=${() => { file.current.value = ""; file.current.click(); }}>
+      ${ph ? html`<canvas ref=${canvas} width="52" height="52"></canvas>` : "+"}</button>
+    ${ph && html`<button type="button" className="pic-x" aria-label=${"Remove the picture for " + name} title="Remove the picture" onClick=${() => update({ photo: "" })}>×</button>`}
+  </span>`;
+}
 function focusPlan(s, M) {
   const words = focusWords(s), n = words.length, k = M.k;
   const enter = Math.round(9 * k);
@@ -3846,10 +3875,10 @@ function FocusTemplate({ s, f, w, h, t }) {
       transform: `rotate(${mi ? mix(rots[mi - 1], rots[mi]) : rots[0]}deg) scale(${mix(A.scale, B.scale) * mpop})` }}></span>`;
   } else if (markOn) marker = html`<${Shape} kind=${s.marker} size=${msize} color=${hex(s.markerColor)} scale=${mpop} />`;
   /* Pictures pop in beside the word that has the focus and out again when the list moves on. */
-  const pics = s.photos || {};
+
   const imgSize = fs * s.imageSize / 100;
   const images = words.map((word, i) => {
-    const photo = pics[word];
+    const photo = pictureFor(s, word);
     if (!photo || !photos.has(photo)) return null;
     const tin = i ? P.starts[i] + P.move * 0.3 : P.enter * 0.6, leave = i < n - 1 ? prog(f, P.starts[i + 1], Math.round(5 * t.M.k), EASE_IN) : 0;
     const sc = prog(f, tin, Math.round(9 * t.M.k), BACK_OUT) * (1 - leave) * (1 - o);
@@ -3874,34 +3903,6 @@ function FocusTemplate({ s, f, w, h, t }) {
       ${images}
     </div>
   </${Frame}>`;
-}
-/* Pick a picture for each word: kept in memory for this session only, like the export background. */
-function WordPhotosControl({ s, set }) {
-  const words = focusWords(s), pics = s.photos || {};
-  const fileRef = useRef(), target = useRef("");
-  const [err, setErr] = useState("");
-  const choose = word => { target.current = word; fileRef.current.value = ""; fileRef.current.click(); };
-  const onFile = async e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    try { const id = await loadPhoto(file); set("photos", { ...pics, [target.current]: id }); setErr(""); }
-    catch { setErr("That file couldn't be read as an image."); }
-  };
-  const drop = word => { const next = { ...pics }; delete next[word]; set("photos", next); };
-  return html`<div className="field"><div className="label">Pictures<span className="val">${words.filter(wd => photos.has(pics[wd])).length} of ${words.length}</span></div>
-    <input ref=${fileRef} type="file" hidden accept="image/jpeg,image/png,image/webp,image/avif" aria-label="Upload a picture" onChange=${onFile} />
-    <div className="word-photos">${words.map(word => {
-      const ph = photos.get(pics[word]);
-      return html`<div className="word-photo" key=${word}>
-        <span className="word-photo-name">${word}</span>
-        ${ph ? html`<button type="button" className="btn ghost sm" onClick=${() => choose(word)}>Replace</button>
-          <button type="button" className="btn ghost sm" aria-label=${"Remove the picture for " + word} onClick=${() => drop(word)}>Remove</button>`
-          : html`<button type="button" className="btn ghost sm" onClick=${() => choose(word)}>Add picture</button>`}
-      </div>`;
-    })}</div>
-    ${err && html`<div className="hint warn">${err}</div>`}
-    <div className="hint">A picture pops in beside its word while the word has the focus. Pictures stay for this session only: add them again after a reload or when opening a preset.</div>
-  </div>`;
 }
 
 /* ------------------------------------------------------- template: shape transition */
@@ -3958,10 +3959,10 @@ Object.assign(TEMPLATES, {
     id: "focus", name: "Focus list", desc: "Big list that steps to highlight each word", mainText: s => focusWords(s).slice(-1)[0] || "",
     defaults: { words: CENTRES.map(([name]) => name).join("\n"), face: "sans", weight: "500", ink: "white", accentColor: "magenta",
       marker: "diamond", markerChange: "morph", markerColor: "magenta", dim: 30, blur: 60, rows: 2, spacing: 118, size: 150, position: "mc", margin: 6,
-      direction: "up", interval: 0.5, photos: CENTRE_PHOTOS, imageShape: "circle", imageSize: 190, hold: 1.6 },
+      direction: "up", interval: 0.5, photos: {}, imageShape: "circle", imageSize: 190, hold: 1.6 },
     controls: [
-      contentField("words", "Words", "textarea", { rows: 7, hint: "One per line, up to 16. The list steps through them in order and stops on the last. It starts with the group's fulfilment centres and their photos." }),
-      { section: "Content", key: "photos", label: "Pictures", type: "wordPhotos" },
+      { section: "Content", key: "rowsFocus", label: "Words", type: "rows", editor: "focus",
+        hint: "The list steps through the words in this order and stops on the last. Drag ⋮⋮ to reorder. Each word keeps its picture when you move or rename it; a fulfilment centre's name finds its own photo. Uploaded pictures last for this session." },
       { section: "Content", key: "imageShape", label: "Picture shape", type: "segmented", options: SHAPE_OPTIONS },
       ...faceFields,
       colourField("accentColor", "Word in focus"), colourField("ink", "Other words"),
@@ -4498,8 +4499,6 @@ function Control({ c, s, set, ctx }) {
   const cls = "field" + (c.half ? " half" : "");
   const hint = c.hint ? html`<div className="hint">${c.hint}</div>` : null;
   switch (c.type) {
-    case "wordPhotos":
-      return html`<${WordPhotosControl} s=${s} set=${set} />`;
     case "patternColours":
       return html`<div className="field"><div className="label">${c.label}<span className="val">${swatchName(v)}</span></div>
         <${PatternColours} value=${v} change=${key=>set(c.key,key)}/>
@@ -4790,6 +4789,15 @@ const ROW_EDITORS = {
     fields: [{ k: "text", ph: "Point", w: 1 }],
     parse: (s) => String(s.items || "").split("\n").map((x) => x.trim()).filter(Boolean).map((text) => ({ text })),
     write: (rows) => ({ items: rows.map((r) => r.text).join("\n") }) },
+  focus: { label: "Words", add: "Add a word", min: 1, max: 16,
+    fields: [{ k: "word", ph: "Word", w: 1 }],
+    /* photo: undefined = a centre's own photo if the word is one, "" = none, else the picture's key */
+    parse: (s) => focusWords(s).map((word) => ({ word, photo: Object.hasOwn(s.photos || {}, word) ? s.photos[word] : undefined })),
+    write: (rows) => ({ words: rows.map((r) => r.word).join("\n"),
+      photos: Object.fromEntries(rows.filter((r) => r.photo !== undefined && r.word.trim()).map((r) => [r.word.trim(), r.photo])) }),
+    /* renaming a centre keeps its photo */
+    edit: (r, k, v) => (k === "word" && r.photo === undefined && CENTRE_PHOTOS[r.word.trim()] ? { ...r, word: v, photo: CENTRE_PHOTOS[r.word.trim()] } : { ...r, [k]: v }),
+    cell: (r, update) => html`<${PictureCell} row=${r} update=${update} />` },
   steps: { label: "Steps", add: "Add a step", min: 1, max: 6,
     fields: [{ k: "label", ph: "Step", w: 3 }, { k: "detail", ph: "Detail (optional)", w: 3 }],
     parse: (s) => parseSteps(s.steps).map((x) => ({ label: x.label, detail: x.detail })),
@@ -4819,7 +4827,7 @@ function RowsControl({ c, s, setMany }) {
     const next = rows.slice(0, i).concat(pasted, rows.slice(i + 1)).slice(0, E.max);
     commit(next);
   };
-  const cols = E.fields.map((fd) => `${fd.w}fr`).join(" ");
+  const cols = E.fields.map((fd) => `${fd.w}fr`).join(" ") + (E.cell ? " auto" : "");
   return html`<div className="field">
     <div className="label">${c.label || E.label}<span className="val">${rows.length} of ${E.max}</span></div>
     <div className="rows">
@@ -4830,7 +4838,8 @@ function RowsControl({ c, s, setMany }) {
           onDragStart=${(e) => { setDrag(i); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", String(i)); } catch {} }}
           onDragEnd=${() => { setDrag(null); setOver(null); }}>⋮⋮</span>
         ${E.fields.map((fd, fi) => html`<input key=${fd.k} className="input" placeholder=${fd.ph} value=${r[fd.k]} maxLength=${90} aria-label=${`${fd.ph} ${i + 1}`}
-          onChange=${(e) => { const next = rows.slice(); next[i] = { ...r, [fd.k]: e.target.value }; commit(next); }} onPaste=${onPaste(i, fi)} />`)}
+          onChange=${(e) => { const next = rows.slice(); next[i] = E.edit ? E.edit(r, fd.k, e.target.value) : { ...r, [fd.k]: e.target.value }; commit(next); }} onPaste=${onPaste(i, fi)} />`)}
+        ${E.cell && E.cell(r, (patch) => { const next = rows.slice(); next[i] = { ...r, ...patch }; commit(next); })}
         <button type="button" className="row-x" aria-label=${`Remove row ${i + 1}`} disabled=${rows.length <= E.min} onClick=${() => commit(rows.filter((_, j) => j !== i))}>×</button>
       </div>`)}
     </div>

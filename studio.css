@@ -254,8 +254,10 @@
 .sample-shapes b{width:14cqw;height:14cqw;background:#ec006c;border-radius:2.2cqw}
 .sample-shapes b:nth-child(2){background:#2f6338;transform:rotate(45deg) scale(.78)}
 .sample-shapes b:nth-child(3){background:#1a2e1e;border-radius:50%}
-.word-photos{display:grid;gap:4px}
-.word-photo{display:flex;align-items:center;gap:6px;min-height:28px}
-.word-photo-name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12.5px}
-.word-photo .btn{height:26px;padding:0 8px;font-size:12px}
 .art-trail .sample-shape{width:6.6cqw;height:6.6cqw;margin-left:2cqw;border-radius:1cqw;vertical-align:-.02em}
+.pic-cell{position:relative;display:inline-flex}
+.pic-thumb{width:26px;height:26px;padding:0;border-radius:6px;border:1px dashed var(--line-strong);background:transparent;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;overflow:hidden;display:grid;place-items:center}
+.pic-thumb.has-pic{border:1px solid var(--line)}
+.pic-thumb canvas{display:block;width:100%;height:100%}
+.pic-x{position:absolute;top:-6px;right:-6px;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:#3a3d45;color:#fff;font-size:11px;line-height:16px;cursor:pointer;display:none}
+.pic-cell:hover .pic-x,.pic-cell:focus-within .pic-x{display:block}
