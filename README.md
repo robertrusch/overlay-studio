@@ -51,6 +51,16 @@ Serve index.html, studio.css, mark.svg, fjord.webp, warehouse.webp, fonts/, maps
 
 The editor and templates live in index.html. The interface theme is in studio.css. Browser dependencies are bundled in vendor/studio. To refresh these bundles with npm installed, run `sh tools/rebuild.sh`. Third-party notices are included in vendor/studio. See the [Remotion licence](vendor/studio/Remotion-LICENSE.md) for company eligibility. Source for Mediabunny and the optional encoder modules is available from [Mediabunny 1.64.0](https://github.com/Vanilagy/mediabunny/tree/v1.64.0).
 
+## Brand shapes
+
+The brand's Magenta square, diamond and circle have slightly rounded corners everywhere they appear. Choose **Shapes** in the category menu for the three templates built around them.
+
+- **Diamond sentence** brings a sentence in word by word behind a shape that slides, hops or rolls one word to the right each time, then pulses after the last word during Hold. Put *asterisks* round the highlight. Words can rise, pop or be wiped in by the shape.
+- **Focus list** steps through a big list of words. The word in the middle takes the focus colour and a shape marker, and the other words fade and blur. Under Content, add a picture for any word: it pops in beside the word while that word has the focus. Pictures stay for the current session only.
+- **Shape transition** pops one shape in small, then grows the other two to cover the frame. Cut to the next shot during Hold, and the shapes shrink back. Magenta stays the small leading shape, so it never fills the frame.
+
+Shapes are also an option in Changing word (before or after the word), Process steps (marker shape), Name badge (before the job title), Big number (before the label) and Chapter card (the number inside a shape).
+
 ## Fulfilment collection
 
 Choose **Fulfilment** in the category menu to find Pattern sweep, Process steps, Changing word and Warehouse boundary. Sample locations, figures, labels and the AI-generated warehouse backdrop are illustrative.
