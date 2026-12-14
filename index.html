@@ -3620,13 +3620,15 @@ function fontMetrics(font) {
   if (!metricsCache.has(font)) {
     const ctx = document.createElement("canvas").getContext("2d");
     ctx.font = font;
-    const m = ctx.measureText("Hxgy"), x = ctx.measureText("x");
-    metricsCache.set(font, { asc: m.fontBoundingBoxAscent / 100, desc: m.fontBoundingBoxDescent / 100, xh: x.actualBoundingBoxAscent / 100 });
+    const m = ctx.measureText("Hxgy"), x = ctx.measureText("x"), c = ctx.measureText("H");
+    metricsCache.set(font, { asc: m.fontBoundingBoxAscent / 100, desc: m.fontBoundingBoxDescent / 100, xh: x.actualBoundingBoxAscent / 100, cap: c.actualBoundingBoxAscent / 100 });
   }
   return metricsCache.get(font);
 }
 /* Middle of the x-height, measured from the top of a line box of height lh (em). */
 const xMiddle = (font, lh) => { const m = fontMetrics(font); return (lh - m.asc - m.desc) / 2 + m.asc - m.xh / 2; };
+/* Middle of the capitals, for a shape the size of a capital letter. */
+const capMiddle = (font, lh) => { const m = fontMetrics(font); return (lh - m.asc - m.desc) / 2 + m.asc - m.cap / 2; };
 const fontFor = (face, weight, italic) => (italic ? "italic " : "") + weight + " 100px " + face;
 const faceOf = s => s.face === "sans" ? FONT.sans : FONT.serif;
 const weightOf = s => s.face === "sans" ? Math.min(700, Number(s.weight)) : Number(s.weight);
@@ -3637,15 +3639,16 @@ const faceFields = [
 ];
 
 /* ------------------------------------------------------ template: diamond sentence */
-/* A brand shape leads the sentence: it moves one word to the right as each word lands,
-   then stays after the last word and pulses through Hold. *Asterisks* mark the highlight. */
+/* A brand shape the size of a capital leads the sentence: each word appears and the shape jumps past it,
+   then stays after the last word. *Asterisks* mark the highlight. */
 function trailPlan(s, M) {
   const state = { acc: false }, words = [];
   String(s.text || "").split("\n").forEach((line, li) => parseLine(line, state).forEach((segs, j) => words.push({ segs, br: li > 0 && j === 0 })));
   const k = M.k, beat = clamp(Number(s.beat) || 0.16, 0.04, 0.6) * FPS * k;
   const lead = Math.round(5 * k), move = Math.max(2, Math.min(beat * 1.4, 6 * k)), wordIn = Math.round(9 * k);
   const starts = words.map((_, i) => lead + i * beat);
-  const landed = words.length ? starts[words.length - 1] + Math.max(move, wordIn) : lead;
+  const instant = (s.wordIn || "appear") === "appear" && (s.movement || "jump") === "jump";
+  const landed = words.length ? starts[words.length - 1] + (instant ? 1 : Math.max(move, wordIn)) : lead;
   return { words, starts, lead, move, wordIn, landed, inF: Math.max(M.enter, Math.ceil(landed) + 1) };
 }
 function TrailTemplate({ s, f, w, h, t }) {
@@ -3662,7 +3665,7 @@ function TrailTemplate({ s, f, w, h, t }) {
     ctx.font = fontFor(face, weight, false);
     const space = ctx.measureText(" ").width;
     const raw = P.words.map(wd => width(wd.segs));
-    const sz = s.shapeSize / 100, gap = 0.16 + sz * 0.3; /* em: room between a word and the shape */
+    const sz = s.shapeSize / 100, gap = 0.2 + sz * 0.08; /* em: room between a word and the shape */
     let fs = s.size * u * (portrait ? 0.8 : 1);
     const widest = Math.max(1, ...raw) * fs / 100 + (gap + sz) * fs;
     if (widest > maxW) fs *= maxW / widest;
@@ -3692,7 +3695,7 @@ function TrailTemplate({ s, f, w, h, t }) {
     const block = Math.max(1, ...lines.map(l => l.width));
     lines.forEach(l => { l.left = hx === "c" ? (block - l.width) / 2 : hx === "r" ? block - l.width : 0; });
     items.forEach(it => { it.left = lines[it.line].left + it.x; });
-    return { fs, items, lines, block, gap: gap * fs, sz: sz * fs, mid: xMiddle(fontFor(face, weight, false), lh) * fs };
+    return { fs, items, lines, block, gap: gap * fs, sz: sz * fs, mid: capMiddle(fontFor(face, weight, false), lh) * fs };
   }, [s.text, s.italic, s.size, s.shapeSize, face, weight, track, maxW, u, hx, portrait]);
   const { fs, items, gap, sz } = L, lineH = lh * fs;
   const o = exitAt(s, f, t);
@@ -3701,26 +3704,27 @@ function TrailTemplate({ s, f, w, h, t }) {
   const at = i => i < 0 ? { x: items[0].left - gap - sz, line: 0 } : { x: items[i].left + items[i].w + gap, line: items[i].line };
   let cur = -1;
   for (let i = 0; i < n; i++) if (f >= P.starts[i]) cur = i;
-  let sx = 0, sy = 0, rot = 0, pop = prog(f, 0, P.lead + 3, BACK_OUT);
+  const jumps = s.movement === "jump";
+  let sx = 0, sy = 0, rot = 0, pop = jumps ? 1 : prog(f, 0, P.lead + 3, BACK_OUT);
   if (n) {
     const to = at(cur), from = at(cur - 1);
-    const a = cur < 0 ? 0 : prog(f, P.starts[cur], P.move, SNAP);
+    const a = cur < 0 ? 0 : jumps ? 1 : prog(f, P.starts[cur], P.move, SNAP);
     const jump = cur >= 0 && from.line !== to.line; /* a new line: start again at its left edge */
     const x0 = jump ? items[cur].left - gap - sz : from.x;
     sx = x0 + (to.x - x0) * a;
     sy = to.line * lineH;
-    if (jump) pop *= prog(f, P.starts[cur], P.move * 0.7, BACK_OUT);
+    if (jump && !jumps) pop *= prog(f, P.starts[cur], P.move * 0.7, BACK_OUT);
     if (s.movement === "hop") sy -= Math.sin(Math.PI * a) * fs * 0.32;
     if (s.movement === "roll") rot = cur < 0 ? 0 : 90 * (cur + a);
   }
-  const wave = s.pulse && f > P.landed ? (1 - Math.cos(2 * Math.PI * (f - P.landed) / 28)) / 2 : 0;
-  const shapeScale = pop * (1 + 0.2 * wave) * (1 - o);
+  const shapeScale = pop * (1 - o);
 
   const seg = (g, k) => html`<span key=${k} style=${g.a ? { color: accent, fontStyle: s.italic ? "italic" : "normal" } : null}>${g.t}</span>`;
   const words = items.map(it => {
     const wd = P.words[it.i], st = P.starts[it.i], p = prog(f, st, P.wordIn);
     const pos = { position: "absolute", left: it.left, top: it.line * lineH, whiteSpace: "pre", lineHeight: lh };
     const body = wd.segs.map(seg);
+    if (s.wordIn === "appear") return html`<div key=${it.i} style=${{ ...pos, opacity: f >= st ? 1 : 0 }}>${body}</div>`;
     if (s.wordIn === "pop") {
       const q = prog(f, st, P.wordIn, BACK_OUT);
       return html`<div key=${it.i} style=${{ ...pos, opacity: Math.min(1, p * 2), transform: `scale(${0.35 + 0.65 * q})`, transformOrigin: "50% 60%" }}>${body}</div>`;
@@ -3907,23 +3911,22 @@ function ShapesTemplate({ s, f, w, h, t }) {
 
 Object.assign(TEMPLATES, {
   trail: {
-    id: "trail", name: "Diamond sentence", desc: "A brand shape leads each word in", mainText: s => s.text.replace(/\*/g, ""),
+    id: "trail", name: "Shape sentence", desc: "Words appear one by one beside a brand shape", mainText: s => s.text.replace(/\*/g, ""),
     defaults: { text: "From warehouse to doorstep in *24 hours.*", face: "serif", weight: "500", ink: "white", accentColor: "magenta", italic: true,
-      shape: "diamond", shapeColor: "magenta", shapeSize: 46, movement: "slide", wordIn: "rise", beat: 0.16, pulse: true,
+      shape: "diamond", shapeColor: "magenta", shapeSize: 68, movement: "jump", wordIn: "appear", beat: 0.16,
       size: 128, maxWidth: 74, position: "ml", margin: 8, hold: 2.2 },
     controls: [
       contentField("text", "Sentence", "textarea", { rows: 3, hint: "Put *asterisks* round the highlight. A line break starts a new line." }),
+      { section: "Content", key: "shape", label: "Shape", type: "segmented", options: SHAPE_OPTIONS },
       ...faceFields,
       colourField("ink", "Text"), colourField("accentColor", "Highlight"),
       { section: "Style", key: "italic", label: "Italic highlight", type: "switch" },
-      { section: "Style", key: "shape", label: "Shape", type: "segmented", options: SHAPE_OPTIONS },
       colourField("shapeColor", "Shape colour"),
-      sliderField("Layout", "size", "Text size", 40, 220, "px"), sliderField("Layout", "shapeSize", "Shape size", 15, 60),
+      sliderField("Layout", "size", "Text size", 40, 220, "px"), { ...sliderField("Layout", "shapeSize", "Shape size", 30, 100), hint: "Share of the text size. Around 70% matches the capitals." },
       sliderField("Layout", "maxWidth", "Line length", 30, 100), ...positionFields,
-      { section: "Animation", key: "wordIn", label: "Words", type: "segmented", options: [["rise", "Rise"], ["pop", "Pop"], ["wipe", "Wipe"]], hint: "Wipe reveals each word as the shape passes." },
-      { section: "Animation", key: "movement", label: "Shape movement", type: "segmented", options: [["slide", "Slide"], ["hop", "Hop"], ["roll", "Roll"]] },
-      { ...sliderField("Animation", "beat", "Time between words", 0.06, 0.5, "s", 0.02), hint: "At normal pace. The In slider scales it." },
-      { section: "Animation", key: "pulse", label: "Pulse during Hold", type: "switch" }
+      { section: "Animation", key: "wordIn", label: "Words", type: "segmented", cols: 2, options: [["appear", "Appear"], ["rise", "Rise"], ["pop", "Pop"], ["wipe", "Wipe"]], hint: "Wipe reveals each word as the shape slides past." },
+      { section: "Animation", key: "movement", label: "Shape", type: "segmented", cols: 2, options: [["jump", "Jumps"], ["slide", "Slides"], ["hop", "Hops"], ["roll", "Rolls"]] },
+      { ...sliderField("Animation", "beat", "Time between words", 0.06, 0.5, "s", 0.02), hint: "At normal pace. The In slider scales it." }
     ],
     inFrames: (s, M) => trailPlan(s, M).inF, Component: TrailTemplate
   },

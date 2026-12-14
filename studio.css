@@ -258,3 +258,4 @@
 .word-photo{display:flex;align-items:center;gap:6px;min-height:28px}
 .word-photo-name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12.5px}
 .word-photo .btn{height:26px;padding:0 8px;font-size:12px}
+.art-trail .sample-shape{width:6.6cqw;height:6.6cqw;margin-left:2cqw;border-radius:1cqw;vertical-align:-.02em}
