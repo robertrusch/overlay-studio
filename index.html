@@ -3613,6 +3613,9 @@ function Shape({ kind, size, color, scale = 1, rotate = 0, style }) {
     transform: `rotate(${rotate + (d ? 45 : 0)}deg) scale(${scale * (d ? 0.78 : 1)})`, ...style }}></span>`;
 }
 const BACK_OUT = Easing.bezier(0.34, 1.56, 0.64, 1); /* a quick overshoot for pops */
+/* The three shapes as one square's scale and corner radius (share of the side), so one can morph into the next. */
+const SHAPE_CYCLE = ["square", "diamond", "circle"];
+const SHAPE_STATE = { square: { scale: 1, round: SHAPE_ROUND }, diamond: { scale: 0.78, round: SHAPE_ROUND }, circle: { scale: 1, round: 0.5 } };
 const SNAP = Easing.bezier(0.2, 0.9, 0.1, 1);
 /* Where the lowercase letters sit in a line box, from the font's own metrics (em units). */
 const metricsCache = new Map();
@@ -3801,7 +3804,6 @@ function FocusTemplate({ s, f, w, h, t }) {
   const o = exitAt(s, f, t), dir = s.direction === "down" ? -1 : 1;
   let pos = 0;
   for (let i = 1; i < n; i++) pos += prog(f, P.starts[i], P.move, SNAP);
-  const cur = Math.round(pos), lo = Math.floor(pos), frac = pos - lo;
   const room = markOn ? (msz + mgap) * fs : 0;
   const block = Math.max(1, ...widths) + room * 2, height = row * (2 * rows + 1);
   const leftOf = i => hx === "l" ? room : hx === "r" ? block - widths[i] : (block - widths[i]) / 2;
@@ -3819,11 +3821,24 @@ function FocusTemplate({ s, f, w, h, t }) {
       height: row, lineHeight: row + "px", whiteSpace: "pre", color: focus > 0 ? mixHex(ink, accent, focus) : ink,
       opacity, filter: blur > 0.05 ? `blur(${blur}px)` : "none" }}>${word}</div>`;
   });
-  /* The marker sits before the word in the middle and slides with it, turning a quarter each step. */
-  const next = Math.min(n - 1, lo + 1);
-  const mx = n ? leftOf(lo) + (leftOf(next) - leftOf(lo)) * frac - room : 0;
+  /* The marker jumps to the word as it lands (no slide, no spin). It can stay one shape or morph into the next
+     brand shape each time: square → diamond → circle, turning only as far as the morph needs. */
+  const tCut = j => P.starts[j] + P.move * 0.1; /* the list's step is half done here */
+  let mi = 0;
+  for (let j = 1; j < n; j++) if (prog(f, P.starts[j], P.move, SNAP) >= 0.5) mi = j;
+  const mx = n ? leftOf(mi) - room : 0, msize = msz * fs;
   const mpop = prog(f, Math.round(P.enter * 0.5), P.enter, BACK_OUT) * (1 - o);
-  const spin = s.marker === "circle" ? 0 : 90 * pos;
+  let marker = null;
+  if (markOn && s.markerChange === "morph") {
+    const first = Math.max(0, SHAPE_CYCLE.indexOf(s.marker)), kindAt = j => SHAPE_CYCLE[(first + j) % 3];
+    let rot = s.marker === "diamond" ? 45 : 0;
+    const rots = [rot];
+    for (let j = 1; j <= mi; j++) rots.push(rot += kindAt(j) === "circle" ? 0 : 45);
+    const a = mi ? prog(f, tCut(mi), Math.max(3, Math.round(6 * t.M.k)), SNAP) : 1;
+    const A = SHAPE_STATE[kindAt(Math.max(0, mi - 1))], B = SHAPE_STATE[kindAt(mi)], mix = (x, y) => x + (y - x) * a;
+    marker = html`<span style=${{ display: "block", width: msize, height: msize, background: hex(s.markerColor), borderRadius: mix(A.round, B.round) * msize,
+      transform: `rotate(${mi ? mix(rots[mi - 1], rots[mi]) : rots[0]}deg) scale(${mix(A.scale, B.scale) * mpop})` }}></span>`;
+  } else if (markOn) marker = html`<${Shape} kind=${s.marker} size=${msize} color=${hex(s.markerColor)} scale=${mpop} />`;
   /* Pictures pop in beside the word that has the focus and out again when the list moves on. */
   const pics = s.photos || {};
   const imgSize = fs * s.imageSize / 100;
@@ -3845,8 +3860,7 @@ function FocusTemplate({ s, f, w, h, t }) {
   return html`<${Frame} s=${s} w=${w} h=${h} pos=${s.position}>
     <div style=${{ position: "relative", width: block, height, fontFamily: face, fontWeight: weight, fontSize: fs, letterSpacing: track + "em", opacity: 1 - o }}>
       ${list}
-      ${markOn && n && html`<div style=${{ position: "absolute", left: mx, top: height / 2 - row / 2 + (row - fs) / 2 + M.mid - msz * fs / 2, width: msz * fs, height: msz * fs }}>
-        <${Shape} kind=${s.marker} size=${msz * fs} color=${hex(s.markerColor)} scale=${mpop} rotate=${spin} /></div>`}
+      ${marker && n && html`<div style=${{ position: "absolute", left: mx, top: height / 2 - row / 2 + (row - fs) / 2 + M.mid - msize / 2, width: msize, height: msize }}>${marker}</div>`}
       ${images}
     </div>
   </${Frame}>`;
@@ -3933,7 +3947,7 @@ Object.assign(TEMPLATES, {
   focus: {
     id: "focus", name: "Focus list", desc: "Big list that steps to highlight each word", mainText: s => focusWords(s).slice(-1)[0] || "",
     defaults: { words: "Picking\nPacking\nShipping\nReturns\nStorage\nCustoms\nTracking", face: "sans", weight: "500", ink: "white", accentColor: "magenta",
-      marker: "diamond", markerColor: "magenta", dim: 30, blur: 60, rows: 2, spacing: 118, size: 150, position: "mc", margin: 6,
+      marker: "diamond", markerChange: "morph", markerColor: "magenta", dim: 30, blur: 60, rows: 2, spacing: 118, size: 150, position: "mc", margin: 6,
       direction: "up", interval: 0.5, photos: {}, imageShape: "circle", imageSize: 190, hold: 1.6 },
     controls: [
       contentField("words", "Words", "textarea", { rows: 7, hint: "One per line, up to 16. The list steps through them in order and stops on the last." }),
@@ -3942,6 +3956,8 @@ Object.assign(TEMPLATES, {
       ...faceFields,
       colourField("accentColor", "Word in focus"), colourField("ink", "Other words"),
       { section: "Style", key: "marker", label: "Marker", type: "segmented", cols: 2, options: [...SHAPE_OPTIONS, ["none", "None"]] },
+      { section: "Style", key: "markerChange", label: "Marker on each new word", type: "segmented", options: [["morph", "Morphs"], ["keep", "Stays the same"]], showIf: s => s.marker !== "none",
+        hint: "Morphs: it starts as the shape above and becomes the next one (square, diamond, circle) as each word lands." },
       colourField("markerColor", "Marker colour"),
       sliderField("Style", "dim", "Other words opacity", 0, 80), sliderField("Style", "blur", "Other words blur", 0, 100),
       sliderField("Layout", "size", "Text size", 60, 260, "px"), sliderField("Layout", "spacing", "Line spacing", 90, 180),
