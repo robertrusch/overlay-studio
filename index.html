@@ -3650,15 +3650,26 @@ const faceFields = [
 /* ------------------------------------------------------ template: diamond sentence */
 /* A brand shape the size of a capital leads the sentence: each word appears and the shape jumps past it,
    then stays after the last word. *Asterisks* mark the highlight. */
+/* A word that ends a sentence: . ! ? or … , allowing a closing quote or bracket after it. */
+const endsSentence = wd => /[.!?…]["'”’)\]]*$/.test(wd.segs.map(g => g.t).join(""));
 function trailPlan(s, M) {
   const state = { acc: false }, words = [];
   String(s.text || "").split("\n").forEach((line, li) => parseLine(line, state).forEach((segs, j) => words.push({ segs, br: li > 0 && j === 0 })));
-  const k = M.k, beat = clamp(Number(s.beat) || 0.16, 0.04, 0.6) * FPS * k;
-  const lead = Math.round(5 * k), move = Math.max(2, Math.min(beat * 1.4, 6 * k)), wordIn = Math.round(9 * k);
-  const starts = words.map((_, i) => lead + i * beat);
+  /* Word by word, or a whole sentence at a time: each step is one word or one sentence. */
+  const bySentence = s.reveal === "sentence";
+  let g = 0;
+  const step = words.map((wd, i) => (i && (!bySentence || endsSentence(words[i - 1])) ? ++g : g));
+  const k = M.k, lead = Math.round(5 * k);
+  const want = bySentence ? clamp(Number(s.sentenceBeat) || 0.6, 0.1, 2.5) : clamp(Number(s.beat) || 0.16, 0.04, 0.6);
+  const beat = Math.min(want * FPS * k, (MAX_FRAMES - lead - 40) / Math.max(1, g));
+  const move = Math.max(2, Math.min(beat * 1.4, 6 * k)), wordIn = Math.round(9 * k);
+  const starts = words.map((_, i) => lead + step[i] * beat);
+  const firstOf = step.map(st => step.indexOf(st)); /* the first word of each word's step */
+  let si = 0;
+  const sentence = words.map((wd, i) => (i && endsSentence(words[i - 1]) ? ++si : si)); /* for line breaks */
   const instant = (s.wordIn || "appear") === "appear" && (s.movement || "jump") === "jump";
   const landed = words.length ? starts[words.length - 1] + (instant ? 1 : Math.max(move, wordIn)) : lead;
-  return { words, starts, lead, move, wordIn, landed, inF: Math.max(M.enter, Math.ceil(landed) + 1) };
+  return { words, starts, firstOf, sentence, lead, move, wordIn, landed, inF: Math.max(M.enter, Math.ceil(landed) + 1) };
 }
 function TrailTemplate({ s, f, w, h, t }) {
   const P = trailPlan(s, t.M), n = P.words.length;
@@ -3685,7 +3696,14 @@ function TrailTemplate({ s, f, w, h, t }) {
       P.words.forEach((wd, i) => {
         const ww = raw[i] * k;
         const tail = i === P.words.length - 1 ? (gap + sz) * fs : 0; /* only the last word keeps the shape for good */
-        if (line.length && (wd.br || x + space * k + ww + tail > limit)) { lines.push({ items: line, width: x }); line = []; x = 0; }
+        /* A sentence that fits on a line isn't split: at its first word, check the whole sentence. */
+        let need = ww;
+        if (i === 0 || P.sentence[i] !== P.sentence[i - 1]) {
+          need = 0;
+          for (let j = i; j < P.words.length && P.sentence[j] === P.sentence[i]; j++) need += (j > i ? space * k : 0) + raw[j] * k;
+          if (need + tail > limit) need = ww; /* too long for any line: wrap it by word */
+        }
+        if (line.length && (wd.br || x + space * k + need + tail > limit)) { lines.push({ items: line, width: x }); line = []; x = 0; }
         if (line.length) x += space * k;
         const it = { i, x, w: ww, line: lines.length };
         line.push(it); items.push(it); x += ww;
@@ -3716,7 +3734,7 @@ function TrailTemplate({ s, f, w, h, t }) {
   const jumps = s.movement === "jump";
   let sx = 0, sy = 0, rot = 0, pop = jumps ? 1 : prog(f, 0, P.lead + 3, BACK_OUT);
   if (n) {
-    const to = at(cur), from = at(cur - 1);
+    const to = at(cur), from = at(cur < 0 ? -1 : P.firstOf[cur] - 1); /* from where the previous step ended */
     const a = cur < 0 ? 0 : jumps ? 1 : prog(f, P.starts[cur], P.move, SNAP);
     const jump = cur >= 0 && from.line !== to.line; /* a new line: start again at its left edge */
     const x0 = jump ? items[cur].left - gap - sz : from.x;
@@ -3732,9 +3750,8 @@ function TrailTemplate({ s, f, w, h, t }) {
   const changeBy = s.shapeChange || "none";
   let shapeEl = html`<${Shape} kind=${s.shape} size=${sz} color=${shapeColor} scale=${shapeScale} rotate=${rot} />`;
   if (changeBy !== "none" && n) {
-    const ends = wd => /[.!?…]["'”’)\]]*$/.test(wd.segs.map(g => g.t).join(""));
     let k = 0;
-    const step = P.words.map((wd, i) => (i && (changeBy === "word" || ends(P.words[i - 1])) ? ++k : k));
+    const step = P.words.map((wd, i) => (i && (changeBy === "word" || endsSentence(P.words[i - 1])) ? ++k : k));
     const first = Math.max(0, SHAPE_CYCLE.indexOf(s.shape)), kindOf = j => SHAPE_CYCLE[(first + j) % 3];
     const now = cur < 0 ? 0 : step[cur];
     if (s.shapeMorph) {
@@ -3762,7 +3779,7 @@ function TrailTemplate({ s, f, w, h, t }) {
       return html`<div key=${it.i} style=${{ ...pos, opacity: Math.min(1, p * 2), transform: `scale(${0.35 + 0.65 * q})`, transformOrigin: "50% 60%" }}>${body}</div>`;
     }
     if (s.wordIn === "wipe") {
-      const done = it.i < cur || (it.i === cur && f >= st + P.move);
+      const done = st < P.starts[cur] || f >= st + P.move;
       const shown = it.i > cur ? 0 : done ? it.w + fs : clamp(sx - gap - it.left, 0, it.w);
       return html`<div key=${it.i} style=${{ ...pos, left: it.left - fs * 0.14, overflow: "hidden", width: shown + fs * 0.14, padding: `${fs * 0.08}px 0 ${fs * 0.2}px ${fs * 0.14}px`, marginTop: -fs * 0.08 }}>${body}</div>`;
     }
@@ -3961,7 +3978,7 @@ Object.assign(TEMPLATES, {
   trail: {
     id: "trail", name: "Shape sentence", desc: "Words appear one by one beside a brand shape", mainText: s => s.text.replace(/\*/g, ""),
     defaults: { text: "From warehouse to doorstep in *24 hours.*", face: "serif", weight: "500", ink: "white", accentColor: "magenta", italic: true,
-      shape: "diamond", shapeChange: "sentence", shapeMorph: false, shapeColor: "magenta", shapeSize: 68, movement: "jump", wordIn: "appear", beat: 0.16,
+      shape: "diamond", shapeChange: "sentence", shapeMorph: false, reveal: "word", sentenceBeat: 0.6, shapeColor: "magenta", shapeSize: 68, movement: "jump", wordIn: "appear", beat: 0.16,
       size: 128, maxWidth: 74, position: "ml", margin: 8, hold: 2.2 },
     controls: [
       contentField("text", "Sentence", "textarea", { rows: 3, hint: "Put *asterisks* round the highlight. A line break starts a new line." }),
@@ -3975,9 +3992,11 @@ Object.assign(TEMPLATES, {
       colourField("shapeColor", "Shape colour"),
       sliderField("Layout", "size", "Text size", 40, 220, "px"), { ...sliderField("Layout", "shapeSize", "Shape size", 30, 100), hint: "Share of the text size. Around 70% matches the capitals." },
       sliderField("Layout", "maxWidth", "Line length", 30, 100), ...positionFields,
+      { section: "Animation", key: "reveal", label: "Text appears", type: "segmented", options: [["word", "Word by word"], ["sentence", "Sentence by sentence"]] },
       { section: "Animation", key: "wordIn", label: "Words", type: "segmented", cols: 2, options: [["appear", "Appear"], ["rise", "Rise"], ["pop", "Pop"], ["wipe", "Wipe"]], hint: "Wipe reveals each word as the shape slides past." },
       { section: "Animation", key: "movement", label: "Shape", type: "segmented", cols: 2, options: [["jump", "Jumps"], ["slide", "Slides"], ["hop", "Hops"], ["roll", "Rolls"]] },
-      { ...sliderField("Animation", "beat", "Time between words", 0.06, 0.5, "s", 0.02), hint: "At normal pace. The In slider scales it." }
+      { ...sliderField("Animation", "beat", "Time between words", 0.06, 0.5, "s", 0.02), hint: "At normal pace. The In slider scales it.", showIf: s => s.reveal !== "sentence" },
+      { ...sliderField("Animation", "sentenceBeat", "Time between sentences", 0.2, 2.5, "s", 0.04), hint: "At normal pace. The In slider scales it.", showIf: s => s.reveal === "sentence" }
     ],
     inFrames: (s, M) => trailPlan(s, M).inF, Component: TrailTemplate
   },
@@ -5738,7 +5757,7 @@ function App({ fonts }) {
   const changeSetting=(key,value)=>{
     set(key,value);
     if(player&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&
-      (["exitStyle","motionStyle","badgeRise","entrance","countCurve","digitStyle","phraseIn","wordIn","lineWidth"].includes(key)||tid==="pattern"&&["direction","treatment"].includes(key))){
+      (["exitStyle","motionStyle","badgeRise","entrance","countCurve","digitStyle","phraseIn","wordIn","lineWidth","reveal","shapeChange","shapeMorph"].includes(key)||tid==="pattern"&&["direction","treatment"].includes(key))){
       player.seekTo(key==="exitStyle"?Math.max(0,t.exitStart-6):0);
       player.play();
     }
