@@ -3727,6 +3727,29 @@ function TrailTemplate({ s, f, w, h, t }) {
     if (s.movement === "roll") rot = cur < 0 ? 0 : 90 * (cur + a);
   }
   const shapeScale = pop * (1 - o);
+  /* Optionally the shape moves on (square → diamond → circle, from the chosen shape) at each new sentence or each word,
+     swapping as the word appears or morphing into the next shape. */
+  const changeBy = s.shapeChange || "none";
+  let shapeEl = html`<${Shape} kind=${s.shape} size=${sz} color=${shapeColor} scale=${shapeScale} rotate=${rot} />`;
+  if (changeBy !== "none" && n) {
+    const ends = wd => /[.!?…]["'”’)\]]*$/.test(wd.segs.map(g => g.t).join(""));
+    let k = 0;
+    const step = P.words.map((wd, i) => (i && (changeBy === "word" || ends(P.words[i - 1])) ? ++k : k));
+    const first = Math.max(0, SHAPE_CYCLE.indexOf(s.shape)), kindOf = j => SHAPE_CYCLE[(first + j) % 3];
+    const now = cur < 0 ? 0 : step[cur];
+    if (s.shapeMorph) {
+      /* the turn needed to reach each shape: square → diamond turns 45°, diamond → circle none, circle → square 45° */
+      let turn = s.shape === "diamond" ? 45 : 0;
+      const turns = [turn];
+      for (let j = 1; j <= now; j++) turns.push(turn += kindOf(j) === "circle" ? 0 : 45);
+      const changed = cur >= 0 && now > 0 && (cur === 0 || step[cur - 1] < now);
+      const a = changed ? prog(f, P.starts[cur], Math.max(3, Math.round(5 * t.M.k)), SNAP) : 1;
+      const A = SHAPE_STATE[kindOf(Math.max(0, now - (changed ? 1 : 0)))], B = SHAPE_STATE[kindOf(now)], mix = (x, y) => x + (y - x) * a;
+      const r0 = turns[Math.max(0, now - (changed ? 1 : 0))];
+      shapeEl = html`<span style=${{ display: "block", width: sz, height: sz, background: shapeColor, borderRadius: mix(A.round, B.round) * sz,
+        transform: `rotate(${mix(r0, turns[now]) + rot}deg) scale(${mix(A.scale, B.scale) * shapeScale})` }}></span>`;
+    } else shapeEl = html`<${Shape} kind=${kindOf(now)} size=${sz} color=${shapeColor} scale=${shapeScale} rotate=${rot} />`;
+  }
 
   const seg = (g, k) => html`<span key=${k} style=${g.a ? { color: accent, fontStyle: s.italic ? "italic" : "normal" } : null}>${g.t}</span>`;
   const words = items.map(it => {
@@ -3750,7 +3773,7 @@ function TrailTemplate({ s, f, w, h, t }) {
       letterSpacing: track + "em", color: ink, opacity: 1 - o, textAlign: "left" }}>
       ${words}
       ${n && html`<div style=${{ position: "absolute", left: sx, top: sy + L.mid - sz / 2, width: sz, height: sz }}>
-        <${Shape} kind=${s.shape} size=${sz} color=${shapeColor} scale=${shapeScale} rotate=${rot} /></div>`}
+        ${shapeEl}</div>`}
     </div>
   </${Frame}>`;
 }
@@ -3938,11 +3961,14 @@ Object.assign(TEMPLATES, {
   trail: {
     id: "trail", name: "Shape sentence", desc: "Words appear one by one beside a brand shape", mainText: s => s.text.replace(/\*/g, ""),
     defaults: { text: "From warehouse to doorstep in *24 hours.*", face: "serif", weight: "500", ink: "white", accentColor: "magenta", italic: true,
-      shape: "diamond", shapeColor: "magenta", shapeSize: 68, movement: "jump", wordIn: "appear", beat: 0.16,
+      shape: "diamond", shapeChange: "sentence", shapeMorph: false, shapeColor: "magenta", shapeSize: 68, movement: "jump", wordIn: "appear", beat: 0.16,
       size: 128, maxWidth: 74, position: "ml", margin: 8, hold: 2.2 },
     controls: [
       contentField("text", "Sentence", "textarea", { rows: 3, hint: "Put *asterisks* round the highlight. A line break starts a new line." }),
       { section: "Content", key: "shape", label: "Shape", type: "segmented", options: SHAPE_OPTIONS },
+      { section: "Content", key: "shapeChange", label: "Shape changes", type: "segmented", options: [["none", "Never"], ["sentence", "Each sentence"], ["word", "Each word"]],
+        hint: "It moves on from the shape above: square, diamond, circle, then round again. A sentence ends with . ! or ?" },
+      { section: "Animation", key: "shapeMorph", label: "Morph between shapes", type: "switch", showIf: s => s.shapeChange && s.shapeChange !== "none" },
       ...faceFields,
       colourField("ink", "Text"), colourField("accentColor", "Highlight"),
       { section: "Style", key: "italic", label: "Italic highlight", type: "switch" },
