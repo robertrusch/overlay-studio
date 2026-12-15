@@ -1,6 +1,6 @@
 # Overlay Studio
 
-A local-first editor for titles, name badges, statistics and maps. All 26 templates support 16:9 and 9:16 at 25 fps. Each clip can be up to 10 seconds.
+A local-first editor for titles, name badges, statistics and maps. All 29 templates support 16:9 and 9:16 at 25 fps. Each clip can be up to 10 seconds.
 
 ## Open the editor
 
@@ -39,15 +39,26 @@ The five supplied SVGs are in the patterns folder. The editor uses their origina
 - **Full-colour transition** reaches the original two-tone pattern at full coverage. Put a cut anywhere inside Hold, then let the pattern sweep away.
 - To put a fixed pattern behind text, choose any text template and select a brand pattern from the background menu.
 
+## Sound effects
+
+Every template starts silent. In **Properties → Sound**, choose **Enable & play** to preview the recommended mix. The speaker button beside the playback controls switches sound on or off for the selected template. The waveform under the timeline follows the current mix. Gallery previews, preview video audio and still image exports stay silent.
+
+- Choose **Recommended**, **Soft**, **Mechanical** or **Punchy**. Choosing a mix resets the three layer overrides. Master sets the overall level. Reset mix restores the recommended mix at 80%.
+- **Entrance**, **Movement** and **Exit** have separate levels. Use the play button on a row to hear it alone. Auto can combine multiple sounds. Replace it with any of the 21 clicks, impacts and sweeps, or choose Off. Exit follows Animate out in Motion.
+- Cues follow animation timing, including Shape sentence punctuation and manual pauses, word or sentence timing, Focus list rows, count easing, map arrivals and the spinning city wheel. Tight groups of repeated hits are thinned to limit overlap.
+- Sound choices are saved per template in this browser and in presets. Enabled clips carry the mix inside the exported video. There is no separate audio download.
+
+The browser reads one local 48 kHz stereo bank on first use. The bank includes short edits of the supplied Trail recording and synthesised sounds. The original recording is not required to run the app. To regenerate the supplied assets, use Python with NumPy and SciPy and run `python3 tools/sound-bank.py path/to/Trail-Kinetic-Type-SFX.wav`. Run `node tools/sound-test.mjs` and `node tools/motion-test.mjs` from the project root to check the timing plans.
+
 ## Export
 
-- **MOV** uses the original FFmpeg encoder and Apple-compatible ProRes 4444 alpha rewrite. The first export loads about 30 MB of encoder data.
-- **WebM** uses VP9. Support for transparency depends on the editing software.
+- **MOV** uses the original FFmpeg encoder and Apple-compatible ProRes 4444 alpha rewrite. The first MOV export loads about 30 MB of encoder data. When sound is enabled, a stereo PCM track is added after alpha correction.
+- **WebM** uses VP9 and, when sound is enabled, stereo Opus. Support for transparency depends on the editing software.
 - **Current frame** exports a full-resolution PNG at the current playhead position.
 
 ## Hosting and maintenance
 
-Serve index.html, studio.css, mark.svg, fjord.webp, warehouse.webp, fonts/, fulfilment-centres/, maps/ and vendor/ together over HTTPS or localhost. Preserve filenames including the four split FFmpeg WASM parts. The original GitHub Pages site publishes from main. Hosting a new copy at another address gives it separate browser storage.
+Serve index.html, studio.css, sound.mjs, sound-bank.mjs, sound-bank.wav, mark.svg, fjord.webp, warehouse.webp, fonts/, patterns/, fulfilment-centres/, maps/ and vendor/ together over HTTPS or localhost. Preserve filenames including the four split FFmpeg WASM parts. The original GitHub Pages site publishes from main. Hosting a new copy at another address gives it separate browser storage.
 
 The editor and templates live in index.html. The interface theme is in studio.css; bump the `?v=` on its link in index.html whenever it changes. Browser dependencies are bundled in vendor/studio. To refresh these bundles with npm installed, run `sh tools/rebuild.sh`. Third-party notices are included in vendor/studio. See the [Remotion licence](vendor/studio/Remotion-LICENSE.md) for company eligibility. Source for Mediabunny and the optional encoder modules is available from [Mediabunny 1.64.0](https://github.com/Vanilagy/mediabunny/tree/v1.64.0).
 

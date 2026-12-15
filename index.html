@@ -320,7 +320,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 }
 </style>
 <!-- Bump ?v= whenever studio.css changes, so a cached copy never meets a newer page. -->
-<link rel="stylesheet" href="studio.css?v=2026-12-14c">
+<link rel="stylesheet" href="studio.css?v=7sound">
 <div id="app"><div class="boot">Loading Overlay Studio…</div></div>
 
 <script>
@@ -434,7 +434,8 @@ print("done \(out.path)")
 </script>
 
 <script type="module">
-import { React,createRoot,htm,AbsoluteFill,useCurrentFrame,useVideoConfig,interpolate,Easing,spring,Img,useDelayRender,Player,renderer } from "./vendor/studio/engine.js";
+import * as SFX from "./sound.mjs";
+import { React,createRoot,htm,AbsoluteFill,useCurrentFrame,useVideoConfig,interpolate,Easing,spring,Img,useDelayRender,Player,renderer } from "./vendor/studio/engine.js?v=7sound";
 const { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, Fragment } = React;
 const html = htm.bind(React.createElement);
 window.__overlayStudioBooted = true;
@@ -1206,13 +1207,14 @@ function wheelPlan(s) {
   return { items, spinF, inF: spinF };
 }
 
+const wheelProgress=(f,spinF)=>spring({ fps: FPS, frame: f, config: { mass: 10, damping: 200, stiffness: 200 }, durationInFrames: spinF, durationRestThreshold: 0.0001 });
 function WheelTemplate({ s, f, w, h, t }) {
   const P = wheelPlan(s);
   const n = P.items.length;
   if (!n) return null;
   const u = Math.min(w, h) / 1080, fs = s.size * u, hx = s.position[1];
   const R = (fs * s.spacing) / 100;
-  const progress = spring({ fps: FPS, frame: f, config: { mass: 10, damping: 200, stiffness: 200 }, durationInFrames: P.spinF, durationRestThreshold: 0.0001 });
+  const progress = wheelProgress(f,P.spinF);
   const indexOf = (item) => Math.max(0, P.items.indexOf(String(item || "").trim()));
   const startIndex = indexOf(s.startItem), endIndex = indexOf(s.endItem);
   /* Location i faces front when i / n + rotation is a whole number; spin at least the chosen number of turns. */
@@ -2373,7 +2375,9 @@ function LinesTemplate({ s, f, w, h, t }) {
 
 /* --------------------------------------------------------------- template registry */
 
-const SHARED_DEFAULTS = { fit:"cover",cropX:50,cropY:50,zoom:100,dim:0,patternBg:"forest", offsetX:0, offsetY:0, countCurve:"classic", motionStyle:"native", exitStyle:"native", ratio: "16:9", background: "transparent", bgColor: "deep-forest", inPace: 1, hold: 3, outSec: 0.56, animateOut: true };
+const SHARED_DEFAULTS = {
+  soundOn:false, sfxStyle:"kinetic", sfxVolume:80, sfxIn:"auto", sfxMove:"auto", sfxOut:"auto", levelIn:100, levelMove:100, levelOut:100,
+  fit:"cover",cropX:50,cropY:50,zoom:100,dim:0,patternBg:"forest", offsetX:0, offsetY:0, countCurve:"classic", motionStyle:"native", exitStyle:"native", ratio: "16:9", background: "transparent", bgColor: "deep-forest", inPace: 1, hold: 3, outSec: 0.56, animateOut: true };
 const TIMING_CONTROLS = [
   {key:"motionStyle",label:"Entrance movement",type:"segmented",cols:2,options:[["native","Original"],["float","Float"],["push","Push in"],["drift","Drift"]]},
   {key:"exitStyle",label:"Exit movement",type:"segmented",cols:2,options:[["native","Original"],["fade","Dissolve"],["rise","Lift"],["pull","Pull back"]],showIf:s=>s.animateOut},
@@ -4152,6 +4156,216 @@ function PatternColours({value,change}){
   </div>`;
 }
 
+/* Audio follows the same frame plans as the graphics. Cue frames describe
+   contact, not sample start, so the air in a sweep can lead a landing. */
+function soundCues(id,s,t){
+  const M=t.M,k=M.k, events=[];
+  const cue=(part,frame,voice,gain=1,rate=1,pan=0)=>{
+    const at=Math.max(0,Math.round(frame));
+    if(at<(part==="Out"?t.total:t.exitStart))events.push({part,at,voice,gain,rate,pan});
+  };
+  const start=(voice,at=0,gain=1)=>cue("In",at,voice,gain);
+  const beat=(at,voice,gain,rate,pan)=>cue("Move",at,voice,gain,rate,pan);
+  const series=(frames,voice,level=.75,finish=null)=>{
+    const hits=[...new Set(frames.map(n=>Math.round(n)))];
+    hits.forEach((f,i)=>beat(f,finish&&i===hits.length-1?finish:voice,level,1+[0,.055,-.037,.026,-.013][i%5]));
+  };
+  const words=(plan,voice="click",level=.58)=>series(plan.starts.flat(),voice,level);
+  // Space detents along the actual easing curve rather than to a fixed beat.
+  const count=(from,len,level=.53)=>{
+    const n=clamp(Math.floor(len/3),3,16), ease=countEase(s);
+    for(let i=0;i<n;i++){
+      let a=0,b=1;
+      for(let j=0;j<14;j++){const mid=(a+b)/2;if(ease(mid)<i/n)a=mid;else b=mid;}
+      beat(from+b*len,"tick",level,.85+.36*i/n);
+    }
+    beat(from+len,"lock",.83);
+  };
+  let exit="soft";
+  switch(id){
+    case "pattern":{
+      const pan=DIRECTIONS[s.direction][0];
+      start(s.treatment==="cover"?"rush":"air",t.inF*.4,.96);
+      for(let i=0;i<5;i++)beat((.22+.135*i)*t.inF,"click",.23,1+i*.065,pan*(i-2)*.26);
+      if(s.treatment==="cover")beat(t.inF-1,"slam",.87);
+      exit="silk";break;
+    }
+    case "trail":{
+      const p=trailPlan(s,M);
+      start("click");
+      p.starts.forEach((f,i)=>{
+        if(i!==p.firstOf[i])return;
+        const last=i===p.starts.length-1||p.sentence[i+1]!==p.sentence[i]||s.reveal==="sentence";
+        const accent=p.words[i].segs.some(g=>g.a);
+        const hit=f+(s.movement==="jump"?0:p.move*.36);
+        if((i===0||last||p.sentence[i]!==p.sentence[i-1])&&f>=3)beat(hit-1.25,"zip",.73);
+        beat(hit,last?"slam":accent||i%3===0?"clack":"click",last?1:.86,1+[0,.06,-.04,.035][i%4]);
+      });
+      exit="zip";break;
+    }
+    case "focus":{
+      const p=focusPlan(s,M);
+      start("lock",1);
+      p.starts.slice(1).forEach((f,i)=>{
+        beat(f+.1*p.move,"zip",.52,1.03);
+        beat(f+.39*p.move,i===p.n-2?"slam":"clack",.8,1+[0,.06,-.04][i%3]);
+      });
+      exit="silk";break;
+    }
+    case "shapes":
+      start("pop",k);
+      beat(10*k,"silk",.94);beat(16*k,"whoosh",.97);beat(21*k,"slam",1);
+      exit="whoosh";break;
+    case "cinema":{
+      const list=s.headline.trim().split(/\s+/).filter(Boolean);
+      start("air",7*k,.84);
+      series(list.map((_,i)=>(3+10*i/list.length)*k),"oak",.52,"low");
+      if(s.detailOn&&s.detail)beat(16*k,"soft",.51);
+      exit="soft";break;
+    }
+    case "changing":{
+      const p=changePlan(s,M);
+      start(p.phraseIn==="typed"?"key":"silk",p.phraseIn==="typed"?0:3*k,.73);
+      if(p.phraseIn==="typed")series(chars(p.phrase).map((_,i)=>(i+1)*p.typeStep),"key",.58);
+      if(p.phraseIn.startsWith("words"))series(p.phrase.split(/\s+/).map((_,i)=>p.pStep*i),"click",.61);
+      p.at.forEach((a,i)=>{
+        const pitch=1+(i%3-1)*.045;
+        if(p.style==="typed"){
+          const prev=i?p.at[i-1].len:0;
+          if(prev)beat(a.start,"flick",.68,1.16);
+          series(Array.from({length:a.len},(_,j)=>a.start+prev*a.del+a.pause+j*a.typ),"key",.71,"snap");
+        }else if(p.style==="letters"){
+          series(Array.from({length:a.len},(_,j)=>a.start+j*a.ls),"tick",.57,"clack");
+        }else{
+          beat(a.start+1,["fade","blur"].includes(p.style)?"soft":"zip",.88,pitch);
+          beat(a.start+.32*a.span,i===p.at.length-1?"slam":"clack",.86,pitch);
+        }
+      });
+      exit="zip";break;
+    }
+    case "boundary":
+      start("click");beat(16*k,"air",.91);if(s.showText)beat(23*k,"clack",.79);
+      beat(32*k,"lock",.75);exit="silk";break;
+    case "badge":{
+      const p=badgePlan(s,M);start("silk",3*k);beat(p.nameStart,"clack",.9);
+      if(p.jobOn)beat(p.jobStart,"click",.72);exit="zip";break;
+    }
+    case "number":{
+      const p=numberPlan(s,M);start("low",1,.85);
+      const rolls=s.digitStyle==="roll"?Math.max(0,(p.final.match(/\d/g)||[]).length-1)*p.rollStagger:0;
+      count(p.countStart,p.countF+rolls);exit="flick";break;
+    }
+    case "quote":{
+      const p=quotePlan(s,M);start(p.markOn?"pop":"soft",1,.65);words(p.L,"oak",.43);
+      if(p.attrOn)beat(p.nameStart,"silk",.71);break;
+    }
+    case "chapter":{
+      const p=chapterPlan(s,M);start("stamp",k);
+      if(s.lineOn)beat(p.lineStart,"zip",.75);
+      words(p.L,"oak");if(p.subOn)beat(p.subStart,"click",.57);
+      exit="rush";break;
+    }
+    case "ring":start("silk",4*k);count(0,32*k);exit="zip";break;
+    case "title":{
+      const p=titlePlan(s,M);start("silk",2*k);words(p,"click",.67);
+      if(p.subOn)beat(p.subStart,"clack",.62);break;
+    }
+    case "bars":{
+      const p=barsPlan(s,M);start("click");
+      p.starts.forEach((f,i)=>{beat(f+.2*p.grow,"zip",.72,1+i*.034);beat(f+p.grow,i===p.hi?"lock":"oak",.65);});
+      exit="silk";break;
+    }
+    case "callout":
+      start("pop",1);beat(4*k,"zip",.69);beat(12*k,"snap",.83);exit="flick";break;
+    case "caption":{
+      const p=captionPlan(s,M);start(p.boxOn?"flick":"soft",1,.6);
+      words(p.L,"key",.55);exit="zip";break;
+    }
+    case "stats":{
+      const p=statsPlan(s,M);start("silk",2*k,.78);
+      p.stats.forEach((item,i)=>beat(item.start,"clack",.7,1+.04*i));
+      const numeric=p.stats.filter(item=>item.value!==null);
+      if(numeric.length&&s.digitStyle!=="none"){
+        const f=numeric[0].countStart;
+        count(f,p.inF-f,.38);
+      }
+      break;
+    }
+    case "lines":{
+      const p=linesPlan(s,M);start("click");
+      p.starts.forEach((f,i)=>{beat(f+p.drawF*.44,"silk",.84,1+.08*i);beat(f+p.drawF,"snap",.67);});
+      exit="silk";break;
+    }
+    case "type":{
+      const letters=Array.from(s.headline);start("snap",0,.78);
+      series(letters.map((l,i)=>l.trim()?Math.ceil((i+1)*30*k/letters.length):null).filter(f=>f!=null),"key",.83,"lock");
+      exit="flick";break;
+    }
+    case "tag":{
+      const p=tagPlan(s,M);start("pop",0,.91);beat(p.textStart,"snap",.79);
+      if(p.subOn)beat(p.subStart,"tick",.6);exit="zip";break;
+    }
+    case "compare":{
+      const p=comparePlan(s,M);start("silk",2*k);
+      beat(p.leftStart,"clack",.85,1,-.25);beat(p.sepStart,"zip",.7);beat(p.rightStart,"thunk",.85,1,.25);
+      if(p.emphOn)beat(p.emphStart,"stamp",.9);
+      else if(p.countF)beat(p.rightStart+p.countF+2,"lock",.75);
+      break;
+    }
+    case "clock":
+      start("clack");for(let i=1;i<=s.seconds&&i*FPS<t.total;i++)beat(i*FPS,i===s.seconds?"slam":"snap",.91);
+      exit="zip";break;
+    case "points":{
+      const p=pointsPlan(s,M);start("silk",2*k,.75);series(p.starts,"oak",.83,"lock");exit="flick";break;
+    }
+    case "steps":{
+      const p=stepsPlan(s,M);start(p.headOn?"silk":"click",2*k,.82);
+      p.arrive.forEach((f,i)=>{if(i)beat(f-p.gap*.45,"zip",.55);beat(f,i===p.arrive.length-1?"lock":"pop",.87,1+.03*i);});
+      exit="silk";break;
+    }
+    case "gauge":{
+      const p=gaugePlan(s,M);start("whoosh",p.lineDur*.28);
+      beat(p.shrinkStart+.5*p.shrinkDur,"clack");count(p.countStart,p.countF,.5);
+      exit="whoosh";break;
+    }
+    case "endcard":{
+      const p=endPlan(s,M);start("rush",3*k,.86);words(p.L,"click",.63);
+      if(p.ctaOn){beat(p.pillStart,"silk",.82);beat(p.pillTextStart,"stamp",.9);}
+      if(p.smallOn)beat(p.smallStart,"tick",.5);break;
+    }
+    case "citywheel":{
+      const p=wheelPlan(s),n=p.items.length;
+      start("rush",p.spinF*.13,.93);
+      const idx=item=>Math.max(0,p.items.indexOf(String(item||"").trim()));
+      let dist=idx(s.endItem)-idx(s.startItem);
+      if(n){
+        while(dist<n*Number(s.turns||1))dist+=n;
+        let last=0;
+        for(let f=0;f<=p.spinF;f++){
+          const step=Math.round(dist*wheelProgress(f,p.spinF));
+          if(step!==last)beat(f,step===dist?"lock":"tick",step===dist ? .95 : .56,1.15-.27*f/p.spinF);
+          last=step;
+        }
+      }
+      exit="silk";break;
+    }
+    case "flight":{
+      const p=flightPlan(s);start("pop",p.pin1Start);
+      beat(p.flightStart+p.flightF*.47,"air",1,.81);
+      beat(p.pin2Start,"lock",.93);exit="rush";break;
+    }
+    case "pins":{
+      const p=pinsPlan(s,M);start("silk",2*k,.75);
+      p.order.forEach((v,i)=>beat(p.start[v],v===p.hubIdx?"clack":"pop",.81,1+(i%5)*.04));
+      if(p.arcsOn)beat(p.arcStart+p.arcF*.5,"flutter",.71);
+      exit="flick";break;
+    }
+    default:throw Error("Missing sound plan for "+id);
+  }
+  if(t.outF)cue("Out",t.exitStart+t.outF*.47,exit,.76);
+  return events.sort((a,b)=>a.at-b.at);
+}
+
 /* The one composition every preview and export renders. */
 function Root({ templateId, settings }) {
   const f = useCurrentFrame();
@@ -4486,6 +4700,8 @@ async function loadBrandFonts() {
 /* ------------------------------------------------------------------ UI bits */
 
 const IC = {
+  sound:'<path d="M3 9v6h4l5 4V5L7 9H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+  silent:'<path d="M3 9v6h4l5 4V5L7 9H3zm13 1 5 5m0-5-5 5"/>',
   play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5Z" fill="currentColor" stroke="none"/>',
   pause: '<rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor" stroke="none"/>',
   loop: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
@@ -5028,9 +5244,153 @@ TEMPLATES.flight.pickAt = (s, x, y, f, w, h, t) => {
 
 /* The settings sidebar shows one group at a time as tabs; the last tab used is remembered in this
    browser. Aspect ratio and background live in the bar above the preview (FormatTools). */
+// One audio source for the main stage only. Gallery players and export frame
+// renders never attach to the audio context.
+function useSound(tid,s,t,player){
+  const [ready,setReady]=useState(false),[error,warn]=useState("");
+  const replay=useRef(null);
+  const cues=useMemo(()=>soundCues(tid,s,t),[tid,s,t]);
+  const events=useMemo(()=>SFX.score(cues,s),[cues,s]);
+  const mix=useMemo(()=>ready&&s.soundOn?SFX.render(events,t.total,FPS,s.sfxVolume):null,[ready,events,t.total,s.soundOn,s.sfxVolume]);
+  useEffect(()=>{
+    if(!s.soundOn||ready)return;
+    let live=true;
+    SFX.load().then(()=>{if(live)setReady(true)}).catch(e=>{if(live)warn(e.message)});
+    return ()=>{live=false};
+  },[s.soundOn,ready]);
+  useEffect(()=>{
+    if(!s.soundOn)return;
+    const unlock=()=>{try{SFX.unlock()}catch{warn("This browser cannot play audio. Try Chrome.")}};
+    window.addEventListener("pointerdown",unlock,true);
+    window.addEventListener("keydown",unlock,true);
+    return ()=>{window.removeEventListener("pointerdown",unlock,true);window.removeEventListener("keydown",unlock,true)};
+  },[s.soundOn]);
+  useLayoutEffect(()=>{
+    SFX.stop();
+    if(!player||!mix)return;
+    let position=null,old=-1;
+    const sync=()=>{
+      if(!player.isPlaying()||!mix.peak)return;
+      const frame=player.getCurrentFrame();
+      // Restart after a loop, seek or stall. Ordinary frame updates use
+      // the hardware audio clock to keep the attacks sample accurate.
+      if(!position||frame<old||Math.abs(position()-frame/FPS)>.095){
+        position=SFX.play(mix,frame/FPS);
+      }
+      old=frame;
+    };
+    const halt=()=>{SFX.stop();position=null;old=-1};
+    const onPlay=()=>{halt();sync()};
+    const bindings={play:onPlay,frameupdate:sync,seeked:sync,pause:halt,ended:halt};
+    for(const [name,fn] of Object.entries(bindings))player.addEventListener(name,fn);
+    if(replay.current===tid){
+      replay.current=null;player.seekTo(0);player.play();
+    }
+    sync();
+    return ()=>{halt();for(const [name,fn] of Object.entries(bindings))player.removeEventListener(name,fn)};
+  },[mix,player,tid]);
+  function apply(patch,setMany,play=false){
+    if(patch.soundOn===false){replay.current=null;SFX.stop()}
+    else if(play){
+      try{SFX.unlock()}catch{warn("Audio playback is unavailable in this browser.");return}
+      warn("");player?.pause();replay.current=tid;
+    }
+    setMany(patch);
+  }
+  function solo(part){
+    if(!mix)return;
+    const section=events.filter(e=>e.part===part);
+    if(!section.length)return;
+    player?.pause();
+    const first=Math.max(0,section[0].at-7);
+    const local=section.map(e=>({...e,at:e.at-first}));
+    SFX.play(SFX.render(local,t.total-first,FPS,s.sfxVolume));
+  }
+  return {cues,events,mix,error,apply,solo,player};
+}
+
+const sfxLabels={In:"Entrance",Move:"Movement",Out:"Exit"};
+function SoundPanel({s,set,setMany,sound,t}){
+  const {events,cues,apply,solo,player,mix,error}=sound;
+  const change=(key,value)=>apply({[key]:value},setMany,true);
+  const reset={sfxIn:"auto",sfxMove:"auto",sfxOut:"auto",levelIn:100,levelMove:100,levelOut:100};
+  const slider=(key,name)=>html`<div className="sfx-level">
+    <label htmlFor=${key}>${name}</label>
+    <input id=${key} type="range" min="0" max="100" value=${s[key]} style=${{"--pct":s[key]+"%"}}
+      onChange=${e=>set(key,Number(e.target.value))}/><span>${s[key]}%</span>
+  </div>`;
+  const enable=()=>apply({soundOn:!s.soundOn},setMany,!s.soundOn);
+  return html`<div className="sfx">
+    <div className="sfx-heading">
+      ${icon(s.soundOn?"sound":"silent",18)}
+      <label htmlFor="enable-sound">Sound effects</label>
+      <button type="button" className="switch" id="enable-sound" role="switch" aria-checked=${s.soundOn} aria-label="Sound effects" onClick=${enable}/>
+    </div>
+    ${s.soundOn&&error&&html`<div role="alert" className="hint">${error} Turn sound off and on to retry.</div>`}
+    ${!s.soundOn?html`<div className="sfx-intro">
+      <div className="hint">Enable sound for this template to hear the mix in preview and include it in MOV and WebM exports.</div>
+      <button className="btn" onClick=${enable}>${icon("play",13)} Enable & play</button>
+    </div>`:html`
+      <div className="sfx-mix">
+        <div className="sfx-row"><label className="label" htmlFor="mix-style">Mix</label>
+        <button className="btn ghost" disabled=${!mix?.peak} onClick=${()=>{SFX.unlock();player?.seekTo(0);player?.play()}}>${icon("play",12)} Replay mix</button></div>
+        <select className="select" id="mix-style" value=${s.sfxStyle} onChange=${e=>apply({...reset,sfxStyle:e.target.value},setMany,true)}>
+          ${Object.entries(SFX.styles).map(([key,[name]])=>html`<option key=${key} value=${key}>${name}</option>`)}
+        </select>
+        ${slider("sfxVolume","Master")}
+      </div>
+      ${SFX.parts.map(part=>{
+        const name=sfxLabels[part], field="sfx"+part, vol="level"+part;
+        const partCues=cues.filter(e=>e.part===part);
+        const auto=SFX.score(partCues,{...s,[field]:"auto",[vol]:100});
+        const voices=[...new Set(auto.map(e=>SFX.bank[e.voice][0]))];
+        const label=voices.length?"Auto · "+voices[0]+(voices.length>1?" + "+(voices.length-1):""):"Auto";
+        const enabled=events.some(e=>e.part===part);
+        return html`<div key=${part} className="sfx-part">
+          <div className="sfx-row"><label htmlFor=${field}>${name}</label>
+            ${s[field]==="auto"&&voices.length>1&&html`<span className="sfx-list" title=${voices.join(", ")}>${voices.join(" · ")}</span>`}
+          </div>
+          ${!partCues.length?html`<div className="hint">${part==="Out"&&!t.outF?"Turn on Animate out in Motion to add an exit sound.":"No matching cues in this animation."}</div>`:html`
+            <div className="sfx-row"><select id=${field} aria-label=${name+" sound"} className="select" value=${s[field]} onChange=${e=>change(field,e.target.value)}>
+              <option value="auto">${label}</option><option value="off">Off</option>
+              ${["Clicks","Impacts","Sweeps"].map(family=>html`<optgroup key=${family} label=${family}>
+                ${Object.entries(SFX.bank).filter(([,v])=>v[1]===family).map(([key,[label]])=>html`<option key=${key} value=${key}>${label}</option>`)}
+              </optgroup>`)}
+            </select>
+            <button className="btn icon" aria-label=${"Listen to "+name.toLowerCase()} title="Play this layer alone" disabled=${!enabled||!mix?.peak} onClick=${()=>solo(part)}>${icon("play",13)}</button></div>
+            ${s[field]!=="off"&&slider(vol,name+" level")}
+          `}
+        </div>`
+      })}
+      <div className="sfx-row">
+        <span className="hint">${mix?mix.peak?events.length+" cues · 48 kHz stereo":"Silent mix":"Loading sounds…"}</span>
+        <button className="btn ghost" onClick=${()=>apply({...reset,sfxStyle:"kinetic",sfxVolume:80},setMany,true)}>${icon("reset",13)} Reset mix</button>
+      </div>
+    `}
+  </div>`;
+}
+function SoundWave({mix,played,width}){
+  const path=useMemo(()=>{
+    const n=mix.left.length,bars=350;
+    let d="";
+    for(let j=0;j<bars;j++){
+      let amp=0;
+      for(let i=Math.floor(n*j/bars);i<Math.floor(n*(j+1)/bars);i+=4)
+        amp=Math.max(amp,Math.abs(mix.left[i]),Math.abs(mix.right[i]));
+      const y=amp<.001 ? .4 : 1+12*Math.sqrt(amp);
+      d+="M"+(2*j+1)+" "+(14-y)+"v"+(2*y);
+    }
+    return d;
+  },[mix]);
+  return html`<div className="sfx-wave" style=${{width}} aria-hidden="true">
+    <svg viewBox="0 0 700 28" preserveAspectRatio="none"><path d=${path}/></svg>
+    <svg viewBox="0 0 700 28" preserveAspectRatio="none" style=${{clipPath:"inset(0 "+(100-played)+"% 0 0)"}}><path d=${path}/></svg>
+  </div>`;
+}
+
 const SECTIONS = ["Content", "Style", "Layout", "Animation"];
 const KEY_TAB = "overlay-studio:v1:tab";
-function Inspector({ edit,T, s, set, t, setPhase, setMany, startPick }) {
+function Inspector({ sound,edit,T, s, set, t, setPhase, setMany, startPick }) {
   const ctx = { edit,T, t, setPhase, setMany, startPick };
   const offsets = T.pickAt || ["boundary","pattern"].includes(T.id) ? [] : ["X","Y"].map(axis=>({
     section:"Layout",key:"offset"+axis,label:axis==="X"?"Horizontal offset":"Vertical offset",
@@ -5041,6 +5401,7 @@ function Inspector({ edit,T, s, set, t, setPhase, setMany, startPick }) {
   }] : [];
   const all = [...T.controls,...offsets,...curves, ...TIMING_CONTROLS.filter(c=>!["pattern","shapes"].includes(T.id)||!["motionStyle","exitStyle"].includes(c.key)).map((c) => ({ ...c, section: "Animation" }))];
   const groups = SECTIONS.map((sec) => [sec, all.filter((c) => c.section === sec && (!c.showIf || c.showIf(s)))]).filter(([, cs]) => cs.length);
+  groups.push(["Sound",[]]);
   const [tab, setTab] = useState(() => readJSON(KEY_TAB, "Content"));
   const [sec, cs] = groups.find(([g]) => g === tab) || groups[0];
   const pick = (g) => { setTab(g); writeJSON(KEY_TAB, g); };
@@ -5055,6 +5416,7 @@ function Inspector({ edit,T, s, set, t, setPhase, setMany, startPick }) {
   return html`<div className="tabs" role="tablist" aria-label="Settings">${groups.map(([g]) =>
       html`<button key=${g} id=${"tab-" + g} type="button" role="tab" aria-selected=${g === sec ? "true" : "false"} aria-controls="tab-panel" tabIndex=${g === sec ? 0 : -1} onClick=${() => pick(g)} onKeyDown=${onKey}>${g==="Animation"?"Motion":g}</button>`)}</div>
     <div className="tab-panel" id="tab-panel" role="tabpanel" aria-labelledby=${"tab-" + sec}>
+      ${sec==="Sound"&&html`<${SoundPanel} sound=${sound} s=${s} set=${set} setMany=${setMany} t=${t}/>`}
       ${cs.map((c) => html`<${Control} key=${c.key} c=${c} s=${s} set=${set} ctx=${ctx} />`)}
       ${sec==="Content"&&T.id==="cinema"&&html`<div className="quick">Quick style</div>${T.controls.filter(c=>["face","ink","accentColor"].includes(c.key)&&(!c.showIf||c.showIf(s))).map(c=>html`<${Control} key=${c.key} c=${c} s=${s} set=${set} ctx=${ctx}/>`)}`}
       ${sec === "Animation" && html`<div className=${"readout" + (t.shortened ? " warn" : "")}>
@@ -5101,7 +5463,7 @@ function Presets({ tid, s, presets, setPresets, apply, reset }) {
 
 const tc = (fr) => { const sec = Math.floor(fr / FPS), ff = fr % FPS; return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}:${String(ff).padStart(2, "0")}`; };
 
-function Timeline({ t, frame, player, setPhase }) {
+function Timeline({ mix,t, frame, player, setPhase }) {
   const ref = useRef(null);
   const [drag, setDrag] = useState(null);
   const scale=drag?.scale||Math.min(MAX_FRAMES,Math.ceil((t.total+3)/FPS)*FPS);
@@ -5133,20 +5495,21 @@ function Timeline({ t, frame, player, setPhase }) {
   if (t.outF > 0) segs.push(["out", "Out", t.inF + t.holdF, t.outF]);
   const fr = Math.min(frame, t.total - 1);
   return html`<div className=${"timeline" + (drag && drag.kind !== "seek" ? " resizing" : "")}>
-    <div className="tl-track" style=${{"--tick":pct(5)}} ref=${ref} onPointerDown=${down("seek")} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
+    <div className=${"tl-track"+(mix?" with-sound":"")} style=${{"--tick":pct(5)}} ref=${ref} onPointerDown=${down("seek")} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
       ${segs.map(([kind, label, start, len]) => len > 0 && html`<div key=${kind} className=${"tl-block " + kind} style=${{ left: pct(start), width: pct(len) }}>${label}<b>${(len / FPS).toFixed(2)}s</b></div>`)}
       <div className="tl-rest" style=${{ left: pct(t.total) }}></div>
       ${segs.map(([kind, label, start, len]) => html`<div key=${"h-" + kind} className=${"tl-handle" + (drag?.kind === kind ? " active" : "")} style=${{ left: pct(start + len) }}
         role="slider" tabIndex="0" aria-label=${`${label} length`} aria-valuemin="0" aria-valuemax=${MAX_FRAMES / FPS}
         aria-valuenow=${Number((len / FPS).toFixed(2))} aria-valuetext=${`${(len / FPS).toFixed(2)} seconds`} title=${`Drag to change the ${label.toLowerCase()} length`}
         onPointerDown=${down(kind)} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onKeyDown=${key(kind, len)}></div>`)}
+      ${mix&&html`<${SoundWave} mix=${mix} played=${fr/t.total*100} width=${pct(t.total)} />`}
       <div className="tl-playhead" style=${{ left: pct(fr) }}></div>
     </div>
     <div className="tl-ticks" aria-hidden="true">${Array.from({ length: scale/FPS+1 }, (_, i) => html`<span key=${i} style=${{ left:pct(i*FPS) }}>${i}s</span>`)}</div>
   </div>`;
 }
 
-function Transport({ player, t, loop, setLoop, setPhase }) {
+function Transport({ sound,s,setMany,player, t, loop, setLoop, setPhase }) {
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
@@ -5179,6 +5542,8 @@ function Transport({ player, t, loop, setLoop, setPhase }) {
   const step = (d) => { if (!player) return; player.pause(); player.seekTo(Math.max(0, Math.min(t.total - 1, player.getCurrentFrame() + d))); };
   return html`<div className="transport">
     <div className="transport-row">
+      <button type="button" className="btn ghost icon sfx-toggle" aria-label="Sound effects" aria-pressed=${s.soundOn}
+        title=${s.soundOn?"Disable sound in preview and export":"Enable sound in preview and export"} onClick=${()=>sound.apply({soundOn:!s.soundOn},setMany,!s.soundOn)}>${icon(s.soundOn?"sound":"silent",17)}</button>
       <button type="button" className="btn ghost icon restart" aria-label="Replay" title="Replay" onClick=${()=>{if(player){player.seekTo(0);player.play()}}}>${icon("reset",17)}</button>
       <button type="button" className="btn primary icon" aria-label=${playing ? "Pause" : "Play"} title="Play / pause (Space)" onClick=${() => player && player.toggle()}><${Icon} d=${playing ? IC.pause : IC.play} size=${15} /></button>
       <span className="tc"><b>${tc(fr)}</b><span> / </span>${tc(t.total)}</span>
@@ -5187,7 +5552,7 @@ function Transport({ player, t, loop, setLoop, setPhase }) {
       <button type="button" className="btn ghost icon step" aria-label="Next frame" title="Next frame (→)" onClick=${() => step(1)}><${Icon} d=${IC.next} size=${15} /></button>
       <button type="button" className="btn ghost icon" aria-pressed=${loop ? "true" : "false"} aria-label="Loop" title="Loop" onClick=${() => setLoop(!loop)}><${Icon} d=${IC.loop} size=${15} /></button>
     </div>
-    <${Timeline} t=${t} frame=${frame} player=${player} setPhase=${setPhase} />
+    <${Timeline} mix=${sound.mix} t=${t} frame=${frame} player=${player} setPhase=${setPhase} />
   </div>`;
 }
 
@@ -5337,13 +5702,22 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
 
   const run = async (fmt) => {
     const stillFrame=clamp(player?.getCurrentFrame()||0,0,t.total-1);
-    player?.pause();
+    player?.pause(); SFX.stop();
     setBusy(true); setProgress(0); setMsg(null); setStage("Loading renderer…");
     const ac = new AbortController(); abortRef.current = ac;
     const d = desktop.api;
     const useFs = movReady;
     const stem = `${tid}-${slug(TEMPLATES[tid].mainText(s))}-${s.ratio.replace(":", "x")}`;
     try {
+      let soundtrack=null;
+      if(fmt!=="png"&&s.soundOn&&s.sfxVolume){
+        const events=SFX.score(soundCues(tid,s,t),s);
+        if(events.length){
+          setStage("Mixing sound…");
+          const pcm=await SFX.load();
+          soundtrack=SFX.render(events,t.total,FPS,s.sfxVolume,pcm);
+        }
+      }
       const wr = await renderer();
       const composition = { component: Root, durationInFrames: t.total, fps: FPS, width: w, height: h, id: "overlay" };
       const inputProps = { templateId: tid, settings: s };
@@ -5448,6 +5822,17 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
         filename = `${stem}-25fps.webm`;
       }
 
+      if(soundtrack?.peak){
+        setStage("Adding sound…"); setProgress(.98);
+        if(fmt==="webm"){
+          const {webmWithSound}=await import("./vendor/studio/webm.js");
+          blob=await webmWithSound(blob,soundtrack,SFX.rate,ac.signal);
+        }else{
+          const ff=await getFFmpeg();
+          try{blob=await SFX.mux(ff,blob,"mov",soundtrack,ac.signal)}
+          finally{if(ac.signal.aborted)ffmpegPromise=null}
+        }
+      }
       if (!savedPath) {
         if (useFs) {
           const dot = filename.lastIndexOf(".");
@@ -5490,7 +5875,9 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
 
   const secs = (t.total / FPS).toFixed(1);
   const pct = Math.round(progress * 100);
-  const movFmt = HOSTED ? "movweb" : "mov";
+  // The native helper produces silent movies only.
+  const movFmt = HOSTED||s.soundOn ? "movweb" : "mov";
+  const withSound=s.soundOn&&s.sfxVolume>0&&SFX.score(soundCues(tid,s,t),s).length>0;
   const label = stage.replace(/…$/, "").replace(" ProRes 4444", "");
   const go = (fmt) => { setMenu(false); run(fmt); };
 
@@ -5506,8 +5893,8 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
           <button type="button" className="btn primary caret" aria-label="More export formats" aria-haspopup="menu" aria-expanded=${menu ? "true" : "false"} onClick=${() => setMenu(!menu)}><${Icon} d=${IC.chevron} size=${14} /></button>
         </div>`}
     ${menu && !busy && html`<div className="pop-menu export-menu" role="menu">
-        <button type="button" role="menuitem" className="menu-item" onClick=${() => go(movFmt)}><b>${s.background==="transparent"?"Transparent .mov":"With background .mov"}</b><span>ProRes 4444, for Premiere and CapCut</span></button>
-        <button type="button" role="menuitem" className="menu-item" onClick=${() => go("webm")}><b>WebM</b><span>Premiere can't read its transparency</span></button>
+        <button type="button" role="menuitem" className="menu-item" onClick=${() => go(movFmt)}><b>${s.background==="transparent"?"Transparent .mov":"With background .mov"}</b><span>ProRes 4444 · ${withSound?"Stereo PCM":"Silent"}</span></button>
+        <button type="button" role="menuitem" className="menu-item" onClick=${() => go("webm")}><b>WebM</b><span>VP9 · ${withSound?"Stereo Opus":"Silent"} · limited alpha support</span></button>
         <button type="button" role="menuitem" className="menu-item" onClick=${()=>go("png")}><b>Current frame · PNG</b><span>${s.background==="transparent"?"Full resolution · transparent":"Full resolution · includes background"}</span></button>
       </div>`}
     ${msg && !busy && html`<div className=${"export-note" + (msg.neutral ? "" : msg.ok ? " ok" : " err")} role="status">
@@ -5743,6 +6130,7 @@ function App({ fonts }) {
       setMany({ outSec: clamp(frames, 5, Math.max(5, Math.min(2 * FPS, MAX_FRAMES - t.inF - t.holdF))) / FPS });
     }
   };
+  const sound=useSound(tid,s,t,player);
   const inputProps = useMemo(() => ({ templateId: tid, settings: s }), [tid, s]);
 
   useEffect(() => { const id = setTimeout(() => writeJSON(KEY_STATE, { templateId: tid, settings: Object.fromEntries(Object.entries(all).map(([k,v])=>[k,portableSettings(v)])), previewBg }), 250); return () => clearTimeout(id); }, [tid, all, previewBg]);
@@ -5809,12 +6197,23 @@ function App({ fonts }) {
     };
     window.addEventListener("keydown",key); return ()=>window.removeEventListener("keydown",key);
   });
+  const playPending=useRef(false);
+  useLayoutEffect(()=>{
+    if(!playPending.current||!player)return;
+    playPending.current=false;
+    player.seekTo(0); player.play();
+  },[tid,player]);
   function choose(id){
-    setTid(id);
-    if(player){
-      if(matchMedia("(prefers-reduced-motion: reduce)").matches) player.pause();
-      else {player.seekTo(0);player.play();}
+    // Detach the old mix before seeking. Starting playback in the click
+    // handler would trigger the previous template's first hit.
+    player?.pause();SFX.stop();
+    const play=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(id===tid){
+      if(play&&player){player.seekTo(0);player.play()}
+      return;
     }
+    playPending.current=play;
+    setTid(id);
   }
   const reset=()=>setAll(a=>({...a,[tid]:{}}));
   return html`<div className=${"shell"+(focus?" focus":"")}>
@@ -5856,13 +6255,13 @@ function App({ fonts }) {
         <button className="btn ghost icon" aria-pressed=${safe} aria-label="Safe area guides" title="Safe area guides (5% and 10%)" onClick=${()=>setSafe(!safe)}>${icon("safe",18)}</button>
         <button className="btn ghost icon" aria-pressed=${focus} aria-label="Focus mode" title="Toggle focus mode (Esc to leave)" onClick=${()=>expand(!focus)}>${icon("expand",17)}</button>
       </div>
-      <${Transport} player=${player} t=${t} loop=${loop} setLoop=${setLoop} setPhase=${setPhase}/>
+      <${Transport} sound=${sound} s=${s} setMany=${setMany} player=${player} t=${t} loop=${loop} setLoop=${setLoop} setPhase=${setPhase}/>
     </main>
     <aside className="right" aria-label="Settings">
       <div className="panel-heading">${icon("sliders",17)} Properties
         <button className="btn ghost icon" title="Reset template (can be undone)" aria-label="Reset template" onClick=${reset}>${icon("reset")}</button>
       </div>
-      <div className="scroll" key=${tid}><${Inspector} edit=${edit} T=${T} s=${s} set=${changeSetting} t=${t} setPhase=${setPhase} setMany=${setMany} startPick=${startPick}/></div>
+      <div className="scroll" key=${tid}><${Inspector} sound=${sound} edit=${edit} T=${T} s=${s} set=${changeSetting} t=${t} setPhase=${setPhase} setMany=${setMany} startPick=${startPick}/></div>
     </aside>
   </div>`;
 }

@@ -8,7 +8,7 @@ const js = source.slice(source.indexOf('const { useState'),source.lastIndexOf('c
 const env={...engine,window:{}, React:{...engine.React,useMemo:fn=>fn()}};
 const app = Function(...Object.keys(env),js+";return {TEMPLATES,TEMPLATE_GROUPS,galleryOrder,settingsFor,timing,calloutGeometry,CountDigits,parseStat,fmtNum,Control}")( ...Object.values(env));
 const {TEMPLATES,TEMPLATE_GROUPS,galleryOrder,settingsFor,timing,calloutGeometry,CountDigits,parseStat,fmtNum,Control}=app;
-assert.equal(galleryOrder.length,26);
+assert.equal(galleryOrder.length,29);
 assert.deepEqual(galleryOrder.slice().sort(),Object.keys(TEMPLATES).sort());
 assert.deepEqual(galleryOrder.slice().sort(),[...new Set(TEMPLATE_GROUPS.flatMap(g=>g[1]))].sort());
 function elements(value) {
@@ -36,7 +36,7 @@ for (let direction of ["nw","n","ne","e","se","s","sw","w"]) {
    }
  }
 }
-console.log('26 templates, 8 direction controls and 48 line configurations passed');
+console.log('29 templates, 8 direction controls and 48 line configurations passed');
 for(const raw of ['12,500+','99.8%','24h','−€3,030.01M','-123.45','0','$2.5M','9,999,999']){
  const st=parseStat(raw);
  let widths;
