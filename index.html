@@ -3653,17 +3653,35 @@ const faceFields = [
 /* A word that ends a sentence: . ! ? or … , allowing a closing quote or bracket after it. */
 const endsSentence = wd => /[.!?…]["'”’)\]]*$/.test(wd.segs.map(g => g.t).join(""));
 function trailPlan(s, M) {
+  /* A | in the text is a pause mark, not a word: it adds the extra pause after the word before it. */
   const state = { acc: false }, words = [];
-  String(s.text || "").split("\n").forEach((line, li) => parseLine(line, state).forEach((segs, j) => words.push({ segs, br: li > 0 && j === 0 })));
+  let leadPauses = 0;
+  String(s.text || "").replace(/\|/g, " | ").split("\n").forEach((line, li) => {
+    let first = true;
+    parseLine(line, state).forEach(segs => {
+      if (segs.map(g => g.t).join("") === "|") { if (words.length) words[words.length - 1].pauses++; else leadPauses++; return; }
+      words.push({ segs, br: li > 0 && first, pauses: 0 });
+      first = false;
+    });
+  });
   /* Word by word, or a whole sentence at a time: each step is one word or one sentence. */
   const bySentence = s.reveal === "sentence";
   let g = 0;
   const step = words.map((wd, i) => (i && (!bySentence || endsSentence(words[i - 1])) ? ++g : g));
-  const k = M.k, lead = Math.round(5 * k);
+  const k = M.k, lead0 = Math.round(5 * k);
   const want = bySentence ? clamp(Number(s.sentenceBeat) || 0.6, 0.1, 2.5) : clamp(Number(s.beat) || 0.16, 0.04, 0.6);
-  const beat = Math.min(want * FPS * k, (MAX_FRAMES - lead - 40) / Math.max(1, g));
+  const pause = clamp(Number(s.sentencePause) || 0, 0, 3);
+  /* Seconds after each step: the beat, plus the extra pause after a sentence (word by word) and for each | mark. */
+  const after = words.map((wd, i) => i === words.length - 1 || step[i + 1] === step[i] ? 0
+    : want + pause * (wd.pauses + (!bySentence && endsSentence(wd) ? 1 : 0)));
+  const raw = [];
+  let at = leadPauses * pause;
+  words.forEach((wd, i) => { raw.push(at); at += after[i]; });
+  /* Everything shortens evenly if it would run past the 10 second limit. */
+  const room = (MAX_FRAMES - lead0 - 40) / (FPS * k), q = Math.min(1, room / Math.max(0.001, raw[raw.length - 1] || 0));
+  const lead = lead0, beat = want * FPS * k * q;
   const move = Math.max(2, Math.min(beat * 1.4, 6 * k)), wordIn = Math.round(9 * k);
-  const starts = words.map((_, i) => lead + step[i] * beat);
+  const starts = raw.map(sec => lead + sec * FPS * k * q);
   const firstOf = step.map(st => step.indexOf(st)); /* the first word of each word's step */
   let si = 0;
   const sentence = words.map((wd, i) => (i && endsSentence(words[i - 1]) ? ++si : si)); /* for line breaks */
@@ -3977,12 +3995,12 @@ function ShapesTemplate({ s, f, w, h, t }) {
 
 Object.assign(TEMPLATES, {
   trail: {
-    id: "trail", name: "Shape sentence", desc: "Words appear one by one beside a brand shape", mainText: s => s.text.replace(/\*/g, ""),
+    id: "trail", name: "Shape sentence", desc: "Words appear one by one beside a brand shape", mainText: s => s.text.replace(/[*|]/g, "").replace(/\s+/g, " ").trim(),
     defaults: { text: "From warehouse to doorstep in *24 hours.*", face: "serif", weight: "500", ink: "white", accentColor: "magenta", italic: true,
-      shape: "diamond", shapeChange: "sentence", shapeMorph: false, reveal: "word", sentenceBeat: 0.6, shapeColor: "magenta", shapeSize: 68, movement: "jump", wordIn: "appear", beat: 0.16,
+      shape: "diamond", shapeChange: "sentence", shapeMorph: false, reveal: "word", sentenceBeat: 0.6, sentencePause: 0.4, shapeColor: "magenta", shapeSize: 68, movement: "jump", wordIn: "appear", beat: 0.16,
       size: 128, maxWidth: 74, position: "ml", margin: 8, hold: 2.2 },
     controls: [
-      contentField("text", "Sentence", "textarea", { rows: 3, hint: "Put *asterisks* round the highlight. A line break starts a new line." }),
+      contentField("text", "Sentence", "textarea", { rows: 3, hint: "Put *asterisks* round the highlight. A line break starts a new line. Type | for an extra pause at that point." }),
       { section: "Content", key: "shape", label: "Shape", type: "segmented", options: SHAPE_OPTIONS },
       { section: "Content", key: "shapeChange", label: "Shape changes", type: "segmented", options: [["none", "Never"], ["sentence", "Each sentence"], ["word", "Each word"]],
         hint: "It moves on from the shape above: square, diamond, circle, then round again. A sentence ends with . ! or ?" },
@@ -3997,7 +4015,9 @@ Object.assign(TEMPLATES, {
       { section: "Animation", key: "wordIn", label: "Words", type: "segmented", cols: 2, options: [["appear", "Appear"], ["rise", "Rise"], ["pop", "Pop"], ["wipe", "Wipe"]], hint: "Wipe reveals each word as the shape slides past." },
       { section: "Animation", key: "movement", label: "Shape", type: "segmented", cols: 2, options: [["jump", "Jumps"], ["slide", "Slides"], ["hop", "Hops"], ["roll", "Rolls"]] },
       { ...sliderField("Animation", "beat", "Time between words", 0.06, 0.5, "s", 0.02), hint: "At normal pace. The In slider scales it.", showIf: s => s.reveal !== "sentence" },
-      { ...sliderField("Animation", "sentenceBeat", "Time between sentences", 0.2, 2.5, "s", 0.04), hint: "At normal pace. The In slider scales it.", showIf: s => s.reveal === "sentence" }
+      { ...sliderField("Animation", "sentenceBeat", "Time between sentences", 0.2, 2.5, "s", 0.04), hint: "At normal pace. The In slider scales it.", showIf: s => s.reveal === "sentence" },
+      { ...sliderField("Animation", "sentencePause", "Extra pause", 0, 2, "s", 0.04),
+        hint: "Word by word: added after each sentence, so words get a short pause and sentences a long one. In both modes, each | in the text adds it there too." }
     ],
     inFrames: (s, M) => trailPlan(s, M).inF, Component: TrailTemplate
   },
