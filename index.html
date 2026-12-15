@@ -3728,7 +3728,8 @@ function TrailTemplate({ s, f, w, h, t }) {
   const o = exitAt(s, f, t);
 
   /* The shape: before word 0, then after each word that has started. */
-  const at = i => i < 0 ? { x: items[0].left - gap - sz, line: 0 } : { x: items[i].left + items[i].w + gap, line: items[i].line };
+  /* Before any text, the shape sits where the first word will appear; then just after each word. */
+  const at = i => i < 0 ? { x: items[0].left, line: 0 } : { x: items[i].left + items[i].w + gap, line: items[i].line };
   let cur = -1;
   for (let i = 0; i < n; i++) if (f >= P.starts[i]) cur = i;
   const jumps = s.movement === "jump";
@@ -3737,7 +3738,7 @@ function TrailTemplate({ s, f, w, h, t }) {
     const to = at(cur), from = at(cur < 0 ? -1 : P.firstOf[cur] - 1); /* from where the previous step ended */
     const a = cur < 0 ? 0 : jumps ? 1 : prog(f, P.starts[cur], P.move, SNAP);
     const jump = cur >= 0 && from.line !== to.line; /* a new line: start again at its left edge */
-    const x0 = jump ? items[cur].left - gap - sz : from.x;
+    const x0 = jump ? items[cur].left : from.x;
     sx = x0 + (to.x - x0) * a;
     sy = to.line * lineH;
     if (jump && !jumps) pop *= prog(f, P.starts[cur], P.move * 0.7, BACK_OUT);
