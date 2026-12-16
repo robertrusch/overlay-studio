@@ -1,3 +1,4 @@
+import * as Brand from "../brand-film.mjs";
 // Run node tools/sound-test.mjs from the project root. No npm install required.
 import fs from "node:fs";
 import assert from "node:assert/strict";
@@ -5,7 +6,7 @@ import * as SFX from "../sound.mjs";
 import * as engine from "../vendor/studio/engine.js";
 const html=fs.readFileSync("index.html","utf8");
 const js=html.slice(html.indexOf("const { useState"),html.lastIndexOf("createRoot(document"));
-const env={...engine,window:{},SFX};
+const env={...engine,Brand,window:{},SFX};
 const {settingsFor,soundCues,TEMPLATES,timing,trailPlan,galleryOrder}=Function(...Object.keys(env),js+";return {settingsFor,soundCues,TEMPLATES,timing,trailPlan,galleryOrder}")(...Object.values(env));
 const file=fs.readFileSync("sound-bank.wav");
 const pcm=SFX.unpack(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength));

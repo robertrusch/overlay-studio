@@ -1,6 +1,6 @@
 # Overlay Studio
 
-A local-first editor for titles, name badges, statistics and maps. All 29 templates support 16:9 and 9:16 at 25 fps. Each clip can be up to 10 seconds.
+A local-first editor for titles, name badges, statistics and maps. All 30 templates support 16:9 and 9:16 at 25 fps. The 29 overlays run up to 10 seconds. The QLS Group film has its own chapter timeline.
 
 ## Open the editor
 
@@ -13,6 +13,17 @@ python3 -m http.server 8418 --bind 127.0.0.1
 ```
 
 Opening the HTML file directly will prevent the browser from loading modules. All runtime libraries, the world map, preview landscape and encoder are included.
+
+## Brand guidelines
+
+Select **Brand guidelines** in the gallery or open the editor at `?template=brand`. Under **Content → Preview and export**, choose the complete 15.44-second film or a single chapter. The four chapters are Identity, Palette, Typography and Collage. Each fills the frame, with separate landscape and portrait layouts.
+
+- The opening animates the QLS Group logo onto a blank Linen frame. Five solid panels sweep over the logo from the left, with Forest arriving last.
+- Edit the two typed samples and three quick type cuts. All letters stay Deep Forest while the Magenta caret follows the text. The film ends on a 5.2-second collage at the original pace.
+- Hide the hex codes or type guides, or click any collage thumbnail to replace it. Remove an upload to restore the bundled image. Uploaded images only last for the current session.
+- **Motion** changes the pace and offers reduced motion. Use the chapter timeline to seek. **Sound** is off by default. Switch it on to include synchronised effects in video exports.
+- The original logo outlines, colour references and application images come from QLS Group’s Corporate Visual Identity v3, pages 6–7, 11–17, 21 and 23–24. The PDF itself is unnecessary at runtime. The editor uses bundled Mackinac and the device’s Helvetica Neue, with Arial as a fallback.
+- The chapter structure and motion in `brand-film.mjs` are adapted from [Remocn Brand Guidelines](https://remocn.dev/docs/templates/brand-guidelines). Retain [the MIT notice](Remocn-LICENSE.txt) with the code. The licence covers the Remocn code. QLS artwork and fonts retain their own rights.
 
 ## Make a clip
 

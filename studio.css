@@ -292,3 +292,14 @@
 @media(max-height:800px){.tl-track.with-sound{height:64px}}
 @media(max-width:710px){.sfx-toggle{right:36px}}
 @media(min-width:1001px) and (max-width:1100px){.transport-row .restart{display:none}.sfx-toggle{right:36px}.transport-row .tc span{display:none}}
+
+/* QLS Group film */
+.art-brand{background:linear-gradient(to right,#2f6338 30%,#1a2e1e 30% 55%,#ec006c 55% 70%,#e8f0e0 70% 85%,#ede8e0 85%) bottom/100% 8% no-repeat,#ede8e0}
+.art-brand img{width:45cqw;display:block;margin-bottom:4cqw}
+.tl-block.identity,.tl-block.collage{background:#245346;color:#a3f9d5}
+.tl-block.palette,.tl-block.closing{background:#493a63;color:#dec1ff}
+.tl-block.type{background:#343840;color:#ecedf2}
+.film-pictures{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.film-pictures>div{display:flex;gap:8px;align-items:center;font-size:12px}
+.film-pictures .pic-thumb,.film-pictures .pic-cell,.film-pictures canvas{width:34px;height:34px}
+.film-pictures .pic-x{display:block}

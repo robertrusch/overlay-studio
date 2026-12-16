@@ -320,7 +320,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 }
 </style>
 <!-- Bump ?v= whenever studio.css changes, so a cached copy never meets a newer page. -->
-<link rel="stylesheet" href="studio.css?v=7sound">
+<link rel="stylesheet" href="studio.css?v=8brand">
 <div id="app"><div class="boot">Loading Overlay Studio…</div></div>
 
 <script>
@@ -434,6 +434,7 @@ print("done \(out.path)")
 </script>
 
 <script type="module">
+import * as Brand from "./brand-film.mjs?v=10";
 import * as SFX from "./sound.mjs";
 import { React,createRoot,htm,AbsoluteFill,useCurrentFrame,useVideoConfig,interpolate,Easing,spring,Img,useDelayRender,Player,renderer } from "./vendor/studio/engine.js?v=7sound";
 const { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, Fragment } = React;
@@ -480,6 +481,7 @@ const prog = (f, start, dur, ease = EASE_OUT) =>
   dur <= 0 ? (f >= start ? 1 : 0) : interpolate(f, [start, start + dur], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: ease });
 
 function timing(T, s) {
+  if(T.id==="brand")return Brand.plan(s,FPS,motion(s));
   const M = motion(s);
   const inF = Math.max(1, Math.ceil(T.inFrames(s, M)));
   const outF = s.animateOut ? Math.max(5, Math.round((Number(s.outSec) || 0.56) * FPS)) : 0;
@@ -3847,7 +3849,7 @@ function PictureCell({ row, update }) {
     <button type="button" className=${"pic-thumb" + (ph ? " has-pic" : "")} title=${ph ? "Replace the picture" : "Add a picture"}
       aria-label=${(ph ? "Replace the picture for " : "Add a picture for ") + name} onClick=${() => { file.current.value = ""; file.current.click(); }}>
       ${ph ? html`<canvas ref=${canvas} width="52" height="52"></canvas>` : "+"}</button>
-    ${ph && html`<button type="button" className="pic-x" aria-label=${"Remove the picture for " + name} title="Remove the picture" onClick=${() => update({ photo: "" })}>×</button>`}
+    ${ph && !row.original && html`<button type="button" className="pic-x" aria-label=${"Remove the picture for " + name} title="Remove the picture" onClick=${() => update({ photo: "" })}>×</button>`}
   </span>`;
 }
 function focusPlan(s, M) {
@@ -4062,8 +4064,35 @@ Object.assign(TEMPLATES, {
   }
 });
 
+const filmCurve=Easing.bezier(.65,0,.25,1);
+function BrandFilm({s,f,w,h,t}){
+  const ref=useRef();
+  const pattern=useMemo(()=>patternArt(650,500,"deep-forest",70,true).image,[]);
+  useLayoutEffect(()=>{
+    Brand.paint(ref.current,s,t,f,{FONT,hex,swatchName,photos,pattern,curve:filmCurve});
+  },[s,t,f,w,h,pattern]);
+  return html`<canvas width=${w} height=${h} ref=${ref} style=${{display:"block"}}/>`;
+}
+const inFilm=(...scenes)=>s=>s.edition==="full"||scenes.includes(s.edition);
+TEMPLATES.brand={
+  id:"brand", name:"Brand guidelines", desc:"QLS Group identity, colours, typography and brand collage",
+  mainText:s=>"QLS Group "+(s.edition==="full"?"Brand guidelines":s.edition),
+  defaults:Brand.defaults, Component:BrandFilm,
+  controls:[
+    contentField("edition","Preview and export","select",{wide:true,options:[["full","Full film"],...Brand.chapters.map(([k,title],i)=>[k,"0"+(i+1)+"   "+title])]}),
+    contentField("specimen","First type sample","text",{showIf:inFilm("type")}),
+    contentField("specimen2","Second type sample","text",{showIf:inFilm("type")}),
+    ...[1,2,3].map(i=>contentField("line"+i,"Type cut "+i,"text",{showIf:inFilm("type")})),
+    contentField("codes","Show hex codes","switch",{showIf:inFilm("palette")}),
+    contentField("guides","Type guides and font names","switch",{showIf:inFilm("type")}),
+    contentField("photos","Collage images","filmPictures",{showIf:inFilm("collage"),hint:"Choose an image to replace it for this session. Remove your upload to restore the original."}),
+    {section:"Animation",key:"pace",label:"Film pace",type:"segmented",options:[["relaxed","Relaxed"],["normal","Original"],["brisk","Brisk"]]},
+    {section:"Animation",key:"reduced",label:"Reduce motion",type:"switch",hint:"Use still layouts and cuts in place of gliding panels and typing."},
+  ]
+};
+
 const TEMPLATE_GROUPS = [
-  ["Fulfilment",["pattern","boundary","changing","steps"]],
+  ["Fulfilment",["brand","pattern","boundary","changing","steps"]],
   ["Shapes",["trail","focus","shapes"]],
   ["Text", ["cinema","changing","trail","focus","type","title", "quote", "caption", "chapter", "endcard"]],
   ["Badges", ["callout","badge", "tag"]],
@@ -4076,6 +4105,8 @@ const settingsFor = (tid, stored) => {
   /* Eyebrow, subtitle and other secondary sizes keep their old proportion to the main size until they're
      set on their own, so earlier settings and presets look the same. Later links can read earlier ones. */
   for (const [k, fn] of Object.entries(TEMPLATES[tid].linkedSizes || {})) if (stored?.[k] == null) s[k] = fn(s);
+  // Reopen presets for the retired closing chapter as the full film.
+  if(tid==="brand" && s.edition==="closing")s.edition="full";
   if (s.entrance === "cascade") s.entrance = "wordsFade"; // Older saved settings and presets
   if (tid === "changing" && s.face === "sans" && s.weight === "800") s.weight = "700"; // Helvetica Neue stops at Bold
   if (!RATIOS[s.ratio]) s.ratio = "16:9"; /* settings or presets saved with a ratio that's since been removed */
@@ -4098,9 +4129,9 @@ const settingsFor = (tid, stored) => {
 const photos=new Map();
 /* Pictures that ship with the studio (the group's fulfilment centres), loaded before the first render
    so exports have them. Their keys are their paths, so settings that use them survive a reload. */
-const BUNDLED_PHOTOS=new Set(Object.values(CENTRE_PHOTOS));
+const BUNDLED_PHOTOS=new Set([...Object.values(CENTRE_PHOTOS),...Object.values(Brand.assets)]);
 async function loadBundledPhotos(){
-  await Promise.allSettled(Object.values(CENTRE_PHOTOS).map(async path=>{
+  await Promise.allSettled([...BUNDLED_PHOTOS].map(async path=>{
     for(let attempt=0;attempt<2;attempt++){ /* one retry: a picture that still fails is simply left out */
       try{
         const img=new Image();
@@ -4159,6 +4190,7 @@ function PatternColours({value,change}){
 /* Audio follows the same frame plans as the graphics. Cue frames describe
    contact, not sample start, so the air in a sweep can lead a landing. */
 function soundCues(id,s,t){
+  if(id==="brand")return Brand.score(s,t);
   const M=t.M,k=M.k, events=[];
   const cue=(part,frame,voice,gain=1,rate=1,pan=0)=>{
     const at=Math.max(0,Math.round(frame));
@@ -4782,6 +4814,11 @@ function Control({ c, s, set, ctx }) {
   const cls = "field" + (c.half ? " half" : "");
   const hint = c.hint ? html`<div className="hint">${c.hint}</div>` : null;
   switch (c.type) {
+    case "filmPictures":
+      return html`<div className="field"><div className="label">${c.label}</div>
+        <div className="film-pictures">${Brand.pictures.map(([key,label])=>html`<div key=${key}>
+          <${PictureCell} row=${{word:label,original:!v[key],photo:v[key]||Brand.assets[key]}} update=${({photo})=>set(c.key,{...v,[key]:photo})}/>
+          ${label}</div>`)}</div>${hint}</div>`;
     case "patternColours":
       return html`<div className="field"><div className="label">${c.label}<span className="val">${swatchName(v)}</span></div>
         <${PatternColours} value=${v} change=${key=>set(c.key,key)}/>
@@ -5392,14 +5429,14 @@ const SECTIONS = ["Content", "Style", "Layout", "Animation"];
 const KEY_TAB = "overlay-studio:v1:tab";
 function Inspector({ sound,edit,T, s, set, t, setPhase, setMany, startPick }) {
   const ctx = { edit,T, t, setPhase, setMany, startPick };
-  const offsets = T.pickAt || ["boundary","pattern"].includes(T.id) ? [] : ["X","Y"].map(axis=>({
+  const offsets = T.pickAt || ["boundary","pattern","brand"].includes(T.id) ? [] : ["X","Y"].map(axis=>({
     section:"Layout",key:"offset"+axis,label:axis==="X"?"Horizontal offset":"Vertical offset",
     type:"slider",min:-90,max:90,step:0.1,unit:"%",hint:axis==="Y"?"Drag on the preview to reposition. Double-click to clear offsets.":""
   }));
   const curves = ["number","stats","gauge","compare","bars","ring"].includes(T.id) ? [{
     section:"Animation",key:"countCurve",label:"Count easing",type:"segmented",options:[["classic","Ease out"],["smooth","S-curve"],["linear","Linear"]]
   }] : [];
-  const all = [...T.controls,...offsets,...curves, ...TIMING_CONTROLS.filter(c=>!["pattern","shapes"].includes(T.id)||!["motionStyle","exitStyle"].includes(c.key)).map((c) => ({ ...c, section: "Animation" }))];
+  const all = [...T.controls,...offsets,...curves, ...(t.chapters?[]:TIMING_CONTROLS).filter(c=>!["pattern","shapes"].includes(T.id)||!["motionStyle","exitStyle"].includes(c.key)).map((c) => ({ ...c, section: "Animation" }))];
   const groups = SECTIONS.map((sec) => [sec, all.filter((c) => c.section === sec && (!c.showIf || c.showIf(s)))]).filter(([, cs]) => cs.length);
   groups.push(["Sound",[]]);
   const [tab, setTab] = useState(() => readJSON(KEY_TAB, "Content"));
@@ -5419,7 +5456,8 @@ function Inspector({ sound,edit,T, s, set, t, setPhase, setMany, startPick }) {
       ${sec==="Sound"&&html`<${SoundPanel} sound=${sound} s=${s} set=${set} setMany=${setMany} t=${t}/>`}
       ${cs.map((c) => html`<${Control} key=${c.key} c=${c} s=${s} set=${set} ctx=${ctx} />`)}
       ${sec==="Content"&&T.id==="cinema"&&html`<div className="quick">Quick style</div>${T.controls.filter(c=>["face","ink","accentColor"].includes(c.key)&&(!c.showIf||c.showIf(s))).map(c=>html`<${Control} key=${c.key} c=${c} s=${s} set=${set} ctx=${ctx}/>`)}`}
-      ${sec === "Animation" && html`<div className=${"readout" + (t.shortened ? " warn" : "")}>
+      ${sec==="Animation"&&t.chapters&&html`<div className="readout">Duration<b>${(t.total/FPS).toFixed(2)} s</b></div>`}
+      ${sec === "Animation" && !t.chapters && html`<div className=${"readout" + (t.shortened ? " warn" : "")}>
         <span>${t.shortened ? "Hold shortened to keep the clip at 10 s" : "Clip length (max 10 s)"}</span>
         <b>${(t.total / FPS).toFixed(2)} s</b></div>
         <div className="hint" style=${{ gridColumn: "1 / -1" }}>You can also drag the ends of the In, Hold and Out bars under the preview.</div>`}
@@ -5466,9 +5504,10 @@ const tc = (fr) => { const sec = Math.floor(fr / FPS), ff = fr % FPS; return `${
 function Timeline({ mix,t, frame, player, setPhase }) {
   const ref = useRef(null);
   const [drag, setDrag] = useState(null);
-  const scale=drag?.scale||Math.min(MAX_FRAMES,Math.ceil((t.total+3)/FPS)*FPS);
+  const scale=drag?.scale||(t.chapters?t.total:Math.min(MAX_FRAMES,Math.ceil((t.total+3)/FPS)*FPS));
+  const step=scale>MAX_FRAMES?Math.ceil(scale/MAX_FRAMES):1;
   const pct = (fr) => `${(fr / scale) * 100}%`;
-  const frameAt = (x) => { const r = ref.current.getBoundingClientRect(); return Math.round(clamp((x - r.left) / r.width, 0, MAX_FRAMES/scale) * scale); };
+  const frameAt = (x) => { const r = ref.current.getBoundingClientRect(); return Math.round(clamp((x - r.left) / r.width, 0, t.chapters?1:MAX_FRAMES/scale) * scale); };
   const apply = (kind, x) => {
     const fr = frameAt(x);
     if (kind === "seek") { if (player) { player.pause(); player.seekTo(clamp(fr, 0, t.total - 1)); } }
@@ -5491,21 +5530,21 @@ function Timeline({ mix,t, frame, player, setPhase }) {
     e.preventDefault(); e.stopPropagation();
     setPhase(kind, len + d * (e.shiftKey ? 5 : 1));
   };
-  const segs = [["in", "In", 0, t.inF], ["hold", "Hold", t.inF, t.holdF]];
-  if (t.outF > 0) segs.push(["out", "Out", t.inF + t.holdF, t.outF]);
+  const segs = t.chapters||[["in", "In", 0, t.inF], ["hold", "Hold", t.inF, t.holdF]];
+  if (!t.chapters && t.outF > 0) segs.push(["out", "Out", t.inF + t.holdF, t.outF]);
   const fr = Math.min(frame, t.total - 1);
   return html`<div className=${"timeline" + (drag && drag.kind !== "seek" ? " resizing" : "")}>
     <div className=${"tl-track"+(mix?" with-sound":"")} style=${{"--tick":pct(5)}} ref=${ref} onPointerDown=${down("seek")} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
       ${segs.map(([kind, label, start, len]) => len > 0 && html`<div key=${kind} className=${"tl-block " + kind} style=${{ left: pct(start), width: pct(len) }}>${label}<b>${(len / FPS).toFixed(2)}s</b></div>`)}
       <div className="tl-rest" style=${{ left: pct(t.total) }}></div>
-      ${segs.map(([kind, label, start, len]) => html`<div key=${"h-" + kind} className=${"tl-handle" + (drag?.kind === kind ? " active" : "")} style=${{ left: pct(start + len) }}
+      ${!t.chapters&&segs.map(([kind, label, start, len]) => html`<div key=${"h-" + kind} className=${"tl-handle" + (drag?.kind === kind ? " active" : "")} style=${{ left: pct(start + len) }}
         role="slider" tabIndex="0" aria-label=${`${label} length`} aria-valuemin="0" aria-valuemax=${MAX_FRAMES / FPS}
         aria-valuenow=${Number((len / FPS).toFixed(2))} aria-valuetext=${`${(len / FPS).toFixed(2)} seconds`} title=${`Drag to change the ${label.toLowerCase()} length`}
         onPointerDown=${down(kind)} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onKeyDown=${key(kind, len)}></div>`)}
       ${mix&&html`<${SoundWave} mix=${mix} played=${fr/t.total*100} width=${pct(t.total)} />`}
       <div className="tl-playhead" style=${{ left: pct(fr) }}></div>
     </div>
-    <div className="tl-ticks" aria-hidden="true">${Array.from({ length: scale/FPS+1 }, (_, i) => html`<span key=${i} style=${{ left:pct(i*FPS) }}>${i}s</span>`)}</div>
+    <div className="tl-ticks" aria-hidden="true">${Array.from({ length: scale/FPS/step+1 }, (_, i) => html`<span key=${i} style=${{ left:pct(i*FPS*step) }}>${i*step}s</span>`)}</div>
   </div>`;
 }
 
@@ -5568,7 +5607,7 @@ function Stage({ edit,setMany,media,player,w, h, inputProps, total, previewBg, s
   const sc = box.w > 0 && box.h > 0 ? Math.min(box.w / w, box.h / h) : 0;
   const drag = useRef(null);
   const [offset,preview]=useState(null);
-  const movable=!TEMPLATES[inputProps.templateId].pickAt&&!["boundary","pattern"].includes(inputProps.templateId);
+  const movable=!TEMPLATES[inputProps.templateId].pickAt&&!["boundary","pattern","brand"].includes(inputProps.templateId);
   const start=e=>{
     if(e.button!==0||!e.isPrimary)return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -5905,7 +5944,7 @@ function ExportPanel({ tid, s, t, w, h, player, desktop }) {
 }
 
 /* Aspect ratio and the exported background, in the bar above the preview. */
-function FormatTools({ s, set, setMany }) {
+function FormatTools({ film, s, set, setMany }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -5934,7 +5973,7 @@ function FormatTools({ s, set, setMany }) {
   return html`<div className="format-tools">
     <div className="seg small" role="group" aria-label="Aspect ratio">${[["16:9", "Landscape"], ["9:16", "Portrait"]].map(([val, name]) =>
       html`<button key=${val} type="button" aria-pressed=${s.ratio === val ? "true" : "false"} title=${name} onClick=${() => set("ratio", val)}>${icon(val==="16:9"?"landscape":"portrait",15)}${name==="Portrait"?"9:16":"16:9"}</button>`)}</div>
-    <div className="bg-pick" ref=${ref}>
+    ${!film&&html`<div className="bg-pick" ref=${ref}>
       <input ref=${file} type="file" hidden accept="image/jpeg,image/png,image/webp,image/avif,image/svg+xml" aria-label="Upload export background" onChange=${upload}/>
       <button type="button" className="btn bg-btn" aria-haspopup="menu" aria-expanded=${open} title="Background in the export" aria-label=${"Export background · "+label} onClick=${()=>setOpen(!open)}>
         <span className="bg-caption">Background</span>${image?icon("image",15):html`<span className=${"bg-dot"+(none?" none":"")} style=${none?null:{background:hex(patterned?s.patternBg:s.bgColor)}}/>`}${label}${icon("chevron",13)}</button>
@@ -5958,7 +5997,7 @@ function FormatTools({ s, set, setMany }) {
         <div className="swatches" role="radiogroup" aria-label="Solid colour">${SWATCHES.map(sw=>html`<button key=${sw.id} title=${sw.name} aria-label=${sw.name} className="sw" role="radio" aria-checked=${s.background==="colour"&&sw.id===s.bgColor}
           onClick=${()=>choose({background:"colour",bgColor:sw.id})} style=${{background:sw.hex}}/>`)}</div>
       </div>`}
-    </div>
+    </div>`}
   </div>`;
 }
 
@@ -5979,8 +6018,9 @@ Object.assign(IC,{
   portrait:'<rect x="5" y="2" width="14" height="20" rx="2"/>'
 });
 const icon=(id,size=16)=>html`<${Icon} d=${IC[id]} size=${size}/>`;
-const galleryOrder="pattern trail focus shapes cinema changing boundary badge number quote chapter ring title bars callout caption stats lines type tag compare clock points steps gauge endcard citywheel flight pins".split(" ");
+const galleryOrder="brand pattern trail focus shapes cinema changing boundary badge number quote chapter ring title bars callout caption stats lines type tag compare clock points steps gauge endcard citywheel flight pins".split(" ");
 const poster={
+  brand:'<img src="brand/group.svg" alt="QLS Group">',
   changing:'Fulfilment that<br><i>scales.</i>',
   trail:'Doorstep in<br><i>24 hours.</i><b class="sample-shape"></b>',
   focus:'<small>Venlo</small><b class="sample-shape"></b>Gorzów<small>Mechelen</small>',
@@ -6084,7 +6124,7 @@ function Footage({media,player}){
 
 function App({ fonts }) {
   const saved = useMemo(() => readJSON(KEY_STATE, {}), []);
-  const [tid, setTid] = useState(TEMPLATES[saved.templateId] ? saved.templateId : "cinema");
+  const [tid, setTid] = useState(()=>new URLSearchParams(location.search).get("template")==="brand" ? "brand" : TEMPLATES[saved.templateId] ? saved.templateId : "cinema");
   const [all, updateAll] = useState(saved.settings && typeof saved.settings === "object" ? saved.settings : {});
   const [past,savePast]=useState([]),[future,saveFuture]=useState([]);
   useEffect(()=>{
@@ -6135,7 +6175,11 @@ function App({ fonts }) {
 
   useEffect(() => { const id = setTimeout(() => writeJSON(KEY_STATE, { templateId: tid, settings: Object.fromEntries(Object.entries(all).map(([k,v])=>[k,portableSettings(v)])), previewBg }), 250); return () => clearTimeout(id); }, [tid, all, previewBg]);
   useEffect(() => { writeJSON(KEY_PRESETS, presets); }, [presets]);
-  useEffect(()=>{if(player&&!player.isPlaying())player.seekTo(Math.min(t.inF,t.total-1));},[player,tid]);
+  useEffect(()=>{
+    if(!player)return;
+    if(t.chapters){player.seekTo(0)}
+    else if(!player.isPlaying())player.seekTo(Math.min(t.inF,t.total-1));
+  },[player,tid,s.edition,s.pace]);
   /* Pick on the map: the next click on the preview becomes a place (map templates only). */
   const [pick, setPick] = useState(null);
   const startPick = useCallback((label, apply) => { if (player) player.pause(); setPick({ label, apply }); }, [player]);
@@ -6165,6 +6209,13 @@ function App({ fonts }) {
 
   const changeSetting=(key,value)=>{
     set(key,value);
+    if(player&&tid==="brand"){
+      const ref={specimen:385,specimen2:503,line1:520,line2:560,line3:598,codes:280,guides:385,photos:710}[key];
+      if(ref!=null){
+        player.pause();
+        player.seekTo(t.at(ref));
+      }
+    }
     if(player&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&
       (["exitStyle","motionStyle","badgeRise","entrance","countCurve","digitStyle","phraseIn","wordIn","lineWidth","reveal","shapeChange","shapeMorph"].includes(key)||tid==="pattern"&&["direction","treatment"].includes(key))){
       player.seekTo(key==="exitStyle"?Math.max(0,t.exitStart-6):0);
@@ -6246,11 +6297,11 @@ function App({ fonts }) {
       }}/>
       <div className="stage-bar">
         <div className="stage-title"><strong>${T.name}</strong></div>
-        <div className="stage-tools"><${FormatTools} s=${s} set=${set} setMany=${setMany}/></div>
+        <div className="stage-tools"><${FormatTools} film=${tid==="brand"} s=${s} set=${set} setMany=${setMany}/></div>
       </div>
-      <${Stage} edit=${edit} setMany=${setMany} w=${w} h=${h} inputProps=${inputProps} total=${t.total} previewBg=${previewBg} media=${media} player=${player} safe=${safe} loop=${loop} setPlayer=${setPlayer} pick=${pick} onPickAt=${onPickAt} onPickCancel=${()=>setPick(null)}/>
+      <${Stage} edit=${edit} setMany=${setMany} w=${w} h=${h} inputProps=${inputProps} total=${t.total} previewBg=${tid==="brand"?"dark":previewBg} media=${media} player=${player} safe=${safe} loop=${loop} setPlayer=${setPlayer} pick=${pick} onPickAt=${onPickAt} onPickCancel=${()=>setPick(null)}/>
       <div className="view-tools">
-        ${s.background!=="transparent"?html`<button className="btn" onClick=${()=>set("background","transparent")}>Remove export background</button>`:html`<${Backdrop} tid=${tid} value=${previewBg} onChange=${setPreviewBg} media=${media} setMedia=${setMedia} setMany=${setMany}/>`}
+        ${tid==="brand"?html`<span className="meta">QLS Group · ${s.edition==="full"?"Full film":t.chapters[0][1]}</span>`:s.background!=="transparent"?html`<button className="btn" onClick=${()=>set("background","transparent")}>Remove export background</button>`:html`<${Backdrop} tid=${tid} value=${previewBg} onChange=${setPreviewBg} media=${media} setMedia=${setMedia} setMany=${setMany}/>`}
         <span className="meta">${w} × ${h}　·　25 fps</span>
         <button className="btn ghost icon" aria-pressed=${safe} aria-label="Safe area guides" title="Safe area guides (5% and 10%)" onClick=${()=>setSafe(!safe)}>${icon("safe",18)}</button>
         <button className="btn ghost icon" aria-pressed=${focus} aria-label="Focus mode" title="Toggle focus mode (Esc to leave)" onClick=${()=>expand(!focus)}>${icon("expand",17)}</button>

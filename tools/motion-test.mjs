@@ -1,3 +1,4 @@
+import * as Brand from "../brand-film.mjs";
 // Run with node tools/motion-test.mjs from the editor directory.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -5,10 +6,10 @@ import * as engine from "../vendor/studio/engine.js";
 const source=fs.readFileSync("index.html","utf8").split('<script type="module">')[1].split('</script>')[0];
 const js = source.slice(source.indexOf('const { useState'),source.lastIndexOf('createRoot(document'))
   .replaceAll("const data = useWorldMap();","const data = null;");
-const env={...engine,window:{}, React:{...engine.React,useMemo:fn=>fn()}};
+const env={...engine,Brand,window:{}, React:{...engine.React,useMemo:fn=>fn()}};
 const app = Function(...Object.keys(env),js+";return {TEMPLATES,TEMPLATE_GROUPS,galleryOrder,settingsFor,timing,calloutGeometry,CountDigits,parseStat,fmtNum,Control}")( ...Object.values(env));
 const {TEMPLATES,TEMPLATE_GROUPS,galleryOrder,settingsFor,timing,calloutGeometry,CountDigits,parseStat,fmtNum,Control}=app;
-assert.equal(galleryOrder.length,29);
+assert.equal(galleryOrder.length,30);
 assert.deepEqual(galleryOrder.slice().sort(),Object.keys(TEMPLATES).sort());
 assert.deepEqual(galleryOrder.slice().sort(),[...new Set(TEMPLATE_GROUPS.flatMap(g=>g[1]))].sort());
 function elements(value) {
@@ -36,7 +37,7 @@ for (let direction of ["nw","n","ne","e","se","s","sw","w"]) {
    }
  }
 }
-console.log('29 templates, 8 direction controls and 48 line configurations passed');
+console.log('30 templates, 8 direction controls and 48 line configurations passed');
 for(const raw of ['12,500+','99.8%','24h','−€3,030.01M','-123.45','0','$2.5M','9,999,999']){
  const st=parseStat(raw);
  let widths;
@@ -89,3 +90,61 @@ for(const node of ["dot","tick","number"])for(const track of [false,true]){
  }
 }
 console.log("Process step connectors clear all node styles in both orientations");
+
+// A long composition has its own timeline, independent of overlay trim handles.
+const film=TEMPLATES.brand;
+const sFilm=settingsFor('brand');
+assert.equal(timing(film,sFilm).total,386);
+assert.deepEqual([sFilm.line1,sFilm.line2,sFilm.line3],['See more.','Sell more.','Grow more.']);
+for(const edition of ['full', ...Brand.chapters.map(c=>c[0])]){
+  for(const pace of ['relaxed','normal','brisk']){
+    const s=settingsFor('brand',{edition,pace});
+    const t=timing(film,s);
+    assert.equal(t.chapters.reduce((sum,c)=>sum+c[3],0),t.total);
+    assert.equal(t.ref(0),t.from);
+    for(let i=1;i<t.total;i++)assert(t.ref(i)>t.ref(i-1)&&t.ref(i)<t.to);
+    for(const [key,,start] of t.chapters){
+      assert.equal(t.ref(start),Brand.chapters.find(([k])=>k===key)[2]);
+    }
+    for(const reduced of [true,false]){
+      const events=Brand.score({...s,reduced},t);
+      assert(events.length>0);
+      for(const hit of events)assert(hit.at>=0 && hit.at<t.total);
+    }
+  }
+}
+assert.equal(Brand.specimenState(380,sFilm).visible,'Every parcel,');
+assert.equal(Brand.specimenState(432,sFilm).visible,'');
+assert.equal(Brand.specimenState(614,sFilm).visible,'Grow more.');
+console.log('Film duration, chapter boundaries, cues and type cuts passed at every pace');
+
+assert(!film.controls.some(c=>c.key==="intro"));
+for(const [W,H] of [[960,540],[540,960]]){
+  const start=Brand.panelPositions(118,W,H,false);
+  const held=Brand.panelPositions(252,W,H,false);
+  assert.deepEqual(held.map(p=>p.id),['forest','deep-forest','magenta','mint','linen']);
+  assert(start.every(p=>p.x+p.w<=0));
+  assert.deepEqual(held,Brand.panelPositions(118,W,H,true));
+  assert.equal(held.reduce((sum,p)=>sum+p.w*p.h,0),W*H);
+  let prev=start;
+  for(let f=119;f<326;f++){
+    const cards=Brand.panelPositions(f,W,H,false);
+    assert(cards.every((p,i)=>p.x>=prev[i].x),'All panels travel from left to right');
+    prev=cards;
+  }
+  assert(prev.every(p=>p.x>=W));
+}
+assert.deepEqual(Brand.chapters.map(row=>row[0]),['identity','palette','type','collage']);
+assert.equal(timing(film,settingsFor('brand',{edition:'collage'})).total,130);
+assert.equal(settingsFor('brand',{edition:'closing'}).edition,'full');
+assert(!film.controls.some(c=>c.key==='footer'));
+for(const [W,H] of [[960,540],[540,960]]){
+  const arrivals=Brand.panelPositions(118,W,H,false).map((_,i)=>{
+    for(let f=118;f<253;f++){
+      const p=Brand.panelPositions(f,W,H,false)[i];
+      if(p.x+p.w>0)return f;
+    }
+  });
+  assert(arrivals.every((n,i)=>!i||n<arrivals[i-1]));
+}
+console.log('Five swatches roll over the identity, Forest last. The film ends on a 130-frame collage.');
